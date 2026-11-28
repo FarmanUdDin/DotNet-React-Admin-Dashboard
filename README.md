@@ -4,25 +4,7 @@ A modern, full-stack business administration dashboard built with **ASP.NET Core
 
 AdminFlow is designed to provide businesses with a centralized platform to manage users, products, customers, orders, and business analytics through a clean, responsive interface.
 
-> **Project Status:** 🚧 In Development. Milestone 1 (backend foundation) is complete.
-
----
-
-## Current Implementation Status
-
-Implemented in Milestone 1:
-
-- [x] Clean Architecture solution (Domain, Application, Infrastructure, API) with enforced project references
-- [x] Shared build settings (`Directory.Build.props`) and a pinned .NET 10 SDK (`global.json`)
-- [x] `ApplicationDbContext` registered with SQL Server and retry-on-failure
-- [x] Configuration-based connection string (local SQL Server Express in Development)
-- [x] Swagger UI (Development only), ProblemDetails, and global exception handling
-- [x] CORS policy `FrontendPolicy` for `http://localhost:5173`
-- [x] Health endpoints: `GET /health` and `GET /api/v1/health`
-
-Not implemented yet: domain entities, database schema and migrations, Identity, JWT authentication, business endpoints, tests, and the frontend.
-
-See [docs/architecture.md](docs/architecture.md) for layer responsibilities, dependency rules, and the API startup flow.
+> **Project Status:** 🚧 In Development
 
 ---
 
@@ -237,22 +219,7 @@ Backend development URLs:
 | HTTPS API | https://localhost:7083 |
 | HTTP API | http://localhost:5083 |
 | Swagger | https://localhost:7083/swagger |
-| Health Check | https://localhost:7083/health |
-| API Health (JSON) | https://localhost:7083/api/v1/health |
-
-In Visual Studio, open `backend/AdminFlow.sln`, set **AdminFlow.API** as the startup project, and run the **https** profile.
-
-If the browser warns about the HTTPS certificate, trust the ASP.NET Core development certificate:
-
-```bash
-dotnet dev-certs https --trust
-```
-
-Install the EF Core CLI (used from Milestone 2 for migrations):
-
-```bash
-dotnet tool update --global dotnet-ef --version 10.0.15
-```
+| Health Check | https://localhost:7083/api/v1/health |
 
 ### 3. Database Configuration
 
@@ -272,9 +239,7 @@ Example:
 }
 ```
 
-> This is a local development configuration. `TrustServerCertificate=True` is for local development only. Production deployments should use securely managed connection strings and trusted certificates.
-
-The database does not need to exist for the API to start; it is created by the first migration in Milestone 2.
+> This is a local development configuration. Production deployments should use securely managed connection strings and trusted certificates.
 
 ### 4. Frontend Setup
 
@@ -322,7 +287,7 @@ Planned security practices include:
 ## Development Roadmap
 
 - [x] Project planning and technology selection.
-- [x] Milestone 1 – Solution and project foundation.
+- [ ] Milestone 1 – Solution and project foundation.
 - [ ] Milestone 2 – Database design and Identity.
 - [ ] Milestone 3 – Authentication and authorization.
 - [ ] Milestone 4 – Business APIs.
@@ -370,5 +335,3 @@ A formal open-source license will be added before public release.
 ---
 
 **Built with ASP.NET Core, React, TypeScript, and SQL Server.**
-#   D o t N e t - R e a c t - A d m i n - D a s h b o a r d  
- 
