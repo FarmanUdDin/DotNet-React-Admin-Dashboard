@@ -370,3 +370,5 @@ A formal open-source license will be added before public release.
 ---
 
 **Built with ASP.NET Core, React, TypeScript, and SQL Server.**
+#   D o t N e t - R e a c t - A d m i n - D a s h b o a r d  
+ 
