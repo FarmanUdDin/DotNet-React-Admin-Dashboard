@@ -1,119 +1,372 @@
-# AdminFlow — DotNet-React-Admin-Dashboard
+# AdminFlow – .NET & React Admin Dashboard
 
-AdminFlow is a full-stack admin dashboard built with an **ASP.NET Core Web API**
-backend in Clean Architecture and a **React + TypeScript + Tailwind CSS** frontend.
+A modern, full-stack business administration dashboard built with **ASP.NET Core Web API (.NET 10), React, TypeScript, and SQL Server**.
 
-> **Status:** Milestone 1 (backend foundation) is complete. There is no
-> authentication, database schema or frontend yet; see the roadmap below.
+AdminFlow is designed to provide businesses with a centralized platform to manage users, products, customers, orders, and business analytics through a clean, responsive interface.
 
-## Technology stack
+> **Project Status:** 🚧 In Development. Milestone 1 (backend foundation) is complete.
 
-| Area | Technology |
-|---|---|
-| Runtime | .NET 10 LTS, C# 14 |
-| API | ASP.NET Core Web API (controllers), Swagger / OpenAPI (Swashbuckle) |
-| Architecture | Clean Architecture (Domain, Application, Infrastructure, API) |
-| Data | Entity Framework Core 10, SQL Server Express |
-| Identity | ASP.NET Core Identity (Milestone 2), JWT bearer (Milestone 3) |
-| Frontend | React, TypeScript, Tailwind CSS (planned) |
-| Tooling | Visual Studio 2026, `dotnet` CLI, `dotnet-ef` |
+---
 
-## Repository layout
+## Current Implementation Status
 
-```
-DotNet-React-Admin-Dashboard/
-├── backend/        ASP.NET Core solution (AdminFlow.sln)
-│   ├── src/        Domain, Application, Infrastructure, API
-│   └── tests/      Test projects (planned)
-├── frontend/       React app (planned)
-├── docs/           Technical documentation
-└── screenshots/    Portfolio screenshots
-```
+Implemented in Milestone 1:
 
-See [docs/architecture.md](docs/architecture.md) for layer responsibilities,
-dependency rules and the API startup flow.
-
-## Current implementation status
-
-Implemented:
-
-- [x] Clean Architecture solution with four projects and enforced references
-- [x] Shared build settings (`Directory.Build.props`) and pinned .NET 10 SDK (`global.json`)
+- [x] Clean Architecture solution (Domain, Application, Infrastructure, API) with enforced project references
+- [x] Shared build settings (`Directory.Build.props`) and a pinned .NET 10 SDK (`global.json`)
 - [x] `ApplicationDbContext` registered with SQL Server and retry-on-failure
-- [x] Configuration-based connection string (local SQL Express in Development)
-- [x] Swagger UI (Development only), ProblemDetails, global exception handling
+- [x] Configuration-based connection string (local SQL Server Express in Development)
+- [x] Swagger UI (Development only), ProblemDetails, and global exception handling
 - [x] CORS policy `FrontendPolicy` for `http://localhost:5173`
-- [x] Health endpoints: `GET /health`, `GET /api/v1/health`
+- [x] Health endpoints: `GET /health` and `GET /api/v1/health`
 
-Not implemented yet:
+Not implemented yet: domain entities, database schema and migrations, Identity, JWT authentication, business endpoints, tests, and the frontend.
 
-- [ ] Domain entities, database schema and migrations
-- [ ] ASP.NET Core Identity, users and roles
-- [ ] JWT authentication and authorization
-- [ ] Business endpoints
-- [ ] Automated tests
-- [ ] Frontend
+See [docs/architecture.md](docs/architecture.md) for layer responsibilities, dependency rules, and the API startup flow.
 
-## Backend setup
+---
+
+## Overview
+
+AdminFlow is a portfolio project demonstrating modern full-stack application development using Clean Architecture, RESTful APIs, secure authentication, and a feature-based React frontend.
+
+The project focuses on:
+
+- Clean and maintainable architecture.
+- Secure authentication and role-based authorization.
+- Scalable backend API development.
+- Responsive and user-friendly frontend design.
+- Database design and performance.
+- Real-world business management workflows.
+
+## Technology Stack
+
+### Backend
+- ASP.NET Core Web API (.NET 10)
+- C#
+- Clean Architecture
+- Entity Framework Core 10
+- SQL Server
+- ASP.NET Core Identity
+- JWT Authentication
+- RESTful API
+
+### Frontend
+- React
+- TypeScript
+- Vite
+- Tailwind CSS
+- React Router
+- Axios
+- TanStack Query
+- React Hook Form
+- Zod
+- Recharts
+- Lucide React
+
+### Development Tools
+- Visual Studio
+- SQL Server Express
+- SQL Server Management Studio (SSMS)
+- Git & GitHub
+- Swagger / OpenAPI
+
+---
+
+## Architecture
+
+The backend follows Clean Architecture principles to maintain separation of concerns and make the application easier to maintain, test, and extend.
+
+```text
+DotNet-React-Admin-Dashboard/
+│
+├── backend/
+│   ├── AdminFlow.sln
+│   │
+│   ├── src/
+│   │   ├── AdminFlow.Domain/
+│   │   ├── AdminFlow.Application/
+│   │   ├── AdminFlow.Infrastructure/
+│   │   └── AdminFlow.API/
+│   │
+│   └── tests/
+│
+├── frontend/
+│
+├── docs/
+│
+├── screenshots/
+│
+├── .gitignore
+├── .editorconfig
+└── README.md
+```
+
+### Backend Project Responsibilities
+
+| Project | Responsibility |
+|---|---|
+| Domain | Core entities, business rules, and domain logic |
+| Application | Use cases, interfaces, DTOs, and validation |
+| Infrastructure | Database access, EF Core, and external services |
+| API | HTTP endpoints, middleware, dependency injection, and configuration |
+
+**Dependency direction:**
+
+```text
+API → Application → Domain
+API → Infrastructure → Application
+                         ↓
+                       Domain
+```
+
+Domain remains independent of external frameworks and infrastructure concerns.
+
+---
+
+## Planned Features
+
+### Authentication & Authorization
+- User login and logout.
+- JWT-based authentication.
+- Refresh token rotation and revocation.
+- Role-based authorization.
+- Secure password management.
+
+### Dashboard
+- Revenue overview.
+- Orders statistics.
+- Customer and product statistics.
+- Sales analytics and charts.
+- Recent orders.
+- Top-selling products.
+
+### User Management
+- Create and update users.
+- Activate and deactivate accounts.
+- Assign roles and permissions.
+- Search and pagination.
+
+### Product Management
+- Product CRUD operations.
+- Product categories.
+- Stock management.
+- Product search and filtering.
+
+### Customer Management
+- Customer profiles.
+- Customer information management.
+- Customer order history.
+
+### Order Management
+- Create and manage orders.
+- Order items and pricing.
+- Order status updates.
+- Order history.
+
+### Reports
+- Sales reports.
+- Product performance.
+- Order summaries.
+- Business analytics.
+
+---
+
+## User Roles
+
+| Role | Access |
+|---|---|
+| Admin | Full system access |
+| Manager | Manage products, customers, orders, and reports |
+| Staff | View dashboard and customers, perform permitted order operations |
+
+Authorization will be enforced at the API level, not just through frontend visibility.
+
+---
+
+## Getting Started
 
 ### Prerequisites
 
+Install the following tools:
+
 - [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
-- SQL Server Express with instance name `SQLEXPRESS` (Windows Authentication)
-- Visual Studio 2026 (optional) with the *ASP.NET and web development* workload
-- EF Core CLI:
+- [Node.js](https://nodejs.org/)
+- [SQL Server Express](https://www.microsoft.com/en-us/sql-server/sql-server-downloads)
+- [SQL Server Management Studio](https://learn.microsoft.com/en-us/ssms/install/install)
+- [Visual Studio](https://visualstudio.microsoft.com/)
+
+### 1. Clone the Repository
 
 ```bash
-dotnet tool update --global dotnet-ef --version 10.0.15
+git clone https://github.com/FarmanUdDin/DotNet-React-Admin-Dashboard.git
+
+cd DotNet-React-Admin-Dashboard
 ```
 
-### Build and run
+### 2. Backend Setup
+
+Navigate to the backend directory:
 
 ```bash
 cd backend
-dotnet restore
-dotnet build
-dotnet run --project src/AdminFlow.API --launch-profile https
 ```
 
-In Visual Studio, open `backend/AdminFlow.sln`, set **AdminFlow.API** as the
-startup project and run the **https** profile.
+Restore dependencies:
 
-### Local API URLs
+```bash
+dotnet restore AdminFlow.sln
+```
 
-| URL | Description |
+Build the solution:
+
+```bash
+dotnet build AdminFlow.sln
+```
+
+Run the API:
+
+```bash
+dotnet run --project src/AdminFlow.API/AdminFlow.API.csproj
+```
+
+Backend development URLs:
+
+| Service | URL |
 |---|---|
-| https://localhost:7083/swagger | Swagger UI |
-| https://localhost:7083/health | Health check |
-| https://localhost:7083/api/v1/health | API health (JSON) |
-| http://localhost:5083 | HTTP (redirects to HTTPS) |
+| HTTPS API | https://localhost:7083 |
+| HTTP API | http://localhost:5083 |
+| Swagger | https://localhost:7083/swagger |
+| Health Check | https://localhost:7083/health |
+| API Health (JSON) | https://localhost:7083/api/v1/health |
 
-If the browser warns about the certificate, trust the ASP.NET Core development certificate:
+In Visual Studio, open `backend/AdminFlow.sln`, set **AdminFlow.API** as the startup project, and run the **https** profile.
+
+If the browser warns about the HTTPS certificate, trust the ASP.NET Core development certificate:
 
 ```bash
 dotnet dev-certs https --trust
 ```
 
-### Database
+Install the EF Core CLI (used from Milestone 2 for migrations):
 
-The development connection string lives in
-`backend/src/AdminFlow.API/appsettings.Development.json`:
-
-```
-Server=.\SQLEXPRESS;Database=AdminFlowDb;Trusted_Connection=True;TrustServerCertificate=True;MultipleActiveResultSets=True
+```bash
+dotnet tool update --global dotnet-ef --version 10.0.15
 ```
 
-`TrustServerCertificate=True` is for local development only. The database does
-not need to exist for the API to start; it is created by the first migration in
-Milestone 2.
+### 3. Database Configuration
 
-## Roadmap
+AdminFlow uses SQL Server Express.
 
-| Milestone | Scope | Status |
-|---|---|---|
-| 1 | Project foundation: solution, Clean Architecture, EF Core wiring, Swagger, CORS, health | ✅ Done |
-| 2 | Database and ASP.NET Core Identity: user/role model, `IdentityDbContext`, first migration, seed roles | Planned |
-| 3 | JWT authentication, refresh tokens, role-based authorization | Planned |
-| 4 | Admin features: user management, CRUD endpoints, pagination, validation | Planned |
-| 5 | React + TypeScript + Tailwind frontend | Planned |
-| 6 | Tests, CI, deployment and portfolio screenshots | Planned |
+Configure your local connection string in:
+
+`backend/src/AdminFlow.API/appsettings.Development.json`
+
+Example:
+
+```json
+{
+  "ConnectionStrings": {
+    "DefaultConnection": "Server=.\\SQLEXPRESS;Database=AdminFlowDb;Trusted_Connection=True;TrustServerCertificate=True;MultipleActiveResultSets=True"
+  }
+}
+```
+
+> This is a local development configuration. `TrustServerCertificate=True` is for local development only. Production deployments should use securely managed connection strings and trusted certificates.
+
+The database does not need to exist for the API to start; it is created by the first migration in Milestone 2.
+
+### 4. Frontend Setup
+
+Frontend setup instructions will be added when the React application is implemented.
+
+---
+
+## API Design
+
+API endpoints use versioning through the `/api/v1` prefix.
+
+Planned endpoint groups:
+
+| Module | Endpoint |
+|---|---|
+| Authentication | `/api/v1/auth` |
+| Dashboard | `/api/v1/dashboard` |
+| Users | `/api/v1/users` |
+| Roles | `/api/v1/roles` |
+| Products | `/api/v1/products` |
+| Categories | `/api/v1/categories` |
+| Customers | `/api/v1/customers` |
+| Orders | `/api/v1/orders` |
+
+---
+
+## Security
+
+Security is a core consideration in AdminFlow.
+
+Planned security practices include:
+
+- ASP.NET Core Identity password hashing.
+- Short-lived JWT access tokens.
+- Rotating and revocable refresh tokens.
+- Role-based authorization.
+- Secure HTTP-only refresh-token cookies.
+- Input validation.
+- HTTPS and configured CORS policies.
+- Protection against unauthorized privilege escalation.
+- Secure storage of application secrets.
+
+---
+
+## Development Roadmap
+
+- [x] Project planning and technology selection.
+- [x] Milestone 1 – Solution and project foundation.
+- [ ] Milestone 2 – Database design and Identity.
+- [ ] Milestone 3 – Authentication and authorization.
+- [ ] Milestone 4 – Business APIs.
+- [ ] Milestone 5 – React frontend foundation.
+- [ ] Milestone 6 – Dashboard and management UI.
+- [ ] Milestone 7 – Testing and security.
+- [ ] Milestone 8 – Documentation and portfolio release.
+
+---
+
+## Screenshots
+
+Screenshots and application previews will be added as the frontend development progresses.
+
+---
+
+## Future Improvements
+
+Potential future enhancements:
+
+- Export reports to PDF and Excel.
+- Advanced analytics and filtering.
+- Audit logging.
+- Email notifications.
+- Docker support.
+- CI/CD pipeline.
+- Cloud deployment.
+
+---
+
+## Contributing
+
+This repository is primarily a personal portfolio and learning project. Suggestions, feedback, and improvements are welcome.
+
+Feel free to open an issue to report a bug or suggest an enhancement.
+
+---
+
+## License
+
+This project is intended for portfolio and educational purposes.
+
+A formal open-source license will be added before public release.
+
+---
+
+**Built with ASP.NET Core, React, TypeScript, and SQL Server.**
