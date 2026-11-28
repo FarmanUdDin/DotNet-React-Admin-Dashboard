@@ -1,0 +1,97 @@
+# =============================================================================
+# AdminFlow — repository .gitignore
+# =============================================================================
+
+# ---- .NET build output ------------------------------------------------------
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+[Aa][Rr][Mm]64/
+[Ll]og/
+artifacts/
+*.dll
+*.exe
+*.pdb
+!**/packages/build/
+
+# ---- Visual Studio ----------------------------------------------------------
+.vs/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.userprefs
+*.rsuser
+*.ncb
+*.aps
+*.cache
+*.VC.db
+*.VC.VC.opendb
+ipch/
+_ReSharper*/
+*.DotSettings.user
+.idea/
+*.sln.iml
+
+# ---- NuGet ------------------------------------------------------------------
+*.nupkg
+*.snupkg
+**/[Pp]ackages/*
+!**/[Pp]ackages/build/
+*.nuget.props
+*.nuget.targets
+.nuget/
+
+# ---- Test results / coverage -----------------------------------------------
+[Tt]est[Rr]esult*/
+TestResults/
+*.trx
+*.coverage
+*.coveragexml
+coverage/
+coverage*.json
+coverage*.xml
+*.lcov
+
+# ---- Logs ------------------------------------------------------------------
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ---- Node / frontend --------------------------------------------------------
+node_modules/
+frontend/dist/
+frontend/build/
+frontend/.vite/
+.eslintcache
+*.tsbuildinfo
+
+# ---- Secrets and environment files ----------------------------------------
+.env
+.env.*
+!.env.example
+appsettings.*.local.json
+appsettings.Production.json
+secrets.json
+*.pfx
+*.key
+
+# ---- IDE / OS temporary files ----------------------------------------------
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+!.vscode/launch.json
+!.vscode/tasks.json
+*.swp
+*.swo
+*~
+*.tmp
+.DS_Store
+Thumbs.db
+Desktop.ini
