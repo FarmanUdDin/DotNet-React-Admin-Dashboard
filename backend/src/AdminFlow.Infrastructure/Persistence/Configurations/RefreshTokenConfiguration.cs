@@ -26,11 +26,20 @@ internal sealed class RefreshTokenConfiguration : IEntityTypeConfiguration<Refre
         builder.Property(t => t.CreatedByIp).HasMaxLength(IpAddressMaxLength);
         builder.Property(t => t.RevokedByIp).HasMaxLength(IpAddressMaxLength);
 
+        builder.Property(t => t.RevocationReason)
+            .HasConversion<string>()
+            .HasMaxLength(32);
+
+        // Optimistic concurrency: revoking issues "UPDATE ... WHERE Id = @id AND RevokedAt IS NULL",
+        // so when two requests try to rotate the same token concurrently, only one can succeed.
+        builder.Property(t => t.RevokedAt).IsConcurrencyToken();
+
         builder.Ignore(t => t.IsRevoked);
 
         // Token lookup during refresh is by hash; hashes are unique per token.
         builder.HasIndex(t => t.TokenHash).IsUnique();
         builder.HasIndex(t => new { t.UserId, t.ExpiresAt });
+        builder.HasIndex(t => t.FamilyId);
 
         // Tokens are credentials, not business history: they are removed with their user.
         builder.HasOne<ApplicationUser>()

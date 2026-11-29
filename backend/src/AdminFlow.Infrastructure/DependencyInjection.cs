@@ -1,3 +1,5 @@
+using AdminFlow.Application.Features.Authentication.Interfaces;
+using AdminFlow.Infrastructure.Authentication;
 using AdminFlow.Infrastructure.Identity;
 using AdminFlow.Infrastructure.Persistence;
 using AdminFlow.Infrastructure.Persistence.Seed;
@@ -6,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 
 namespace AdminFlow.Infrastructure;
 
@@ -51,6 +54,7 @@ public static class DependencyInjection
             }));
 
         services.AddAdminFlowIdentity();
+        services.AddAdminFlowAuthentication(configuration);
 
         services.AddOptions<AdminSeedOptions>()
             .Bind(configuration.GetSection(AdminSeedOptions.SectionName));
@@ -65,9 +69,38 @@ public static class DependencyInjection
     }
 
     /// <summary>
+    /// Token issuing, refresh-token persistence and the authentication use cases.
+    /// The JWT bearer handler itself is configured by the API host.
+    /// </summary>
+    internal static IServiceCollection AddAdminFlowAuthentication(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        services.AddOptions<JwtOptions>()
+            .Bind(configuration.GetSection(JwtOptions.SectionName))
+            .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<JwtOptions>, JwtOptionsValidator>();
+
+        services.AddOptions<RefreshTokenOptions>()
+            .Bind(configuration.GetSection(RefreshTokenOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        services.AddOptions<RegistrationOptions>()
+            .Bind(configuration.GetSection(RegistrationOptions.SectionName));
+
+        services.AddSingleton<JwtTokenService>();
+        services.AddScoped<RefreshTokenService>();
+        services.AddScoped<IAuthService, AuthService>();
+        services.AddScoped<IUserSessionValidator, UserSessionValidator>();
+
+        return services;
+    }
+
+    /// <summary>
     /// Identity core services and EF Core stores. Uses <c>AddIdentityCore</c> rather than
-    /// <c>AddIdentity</c> so no cookie authentication is registered: the API will use JWT
-    /// bearer authentication (Milestone 3).
+    /// <c>AddIdentity</c> so no cookie authentication is registered: the API uses JWT
+    /// bearer authentication.
     /// </summary>
     internal static IdentityBuilder AddAdminFlowIdentity(this IServiceCollection services) =>
         services

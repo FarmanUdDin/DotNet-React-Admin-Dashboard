@@ -4,7 +4,7 @@ A modern, full-stack business administration dashboard built with **ASP.NET Core
 
 AdminFlow is designed to provide businesses with a centralized platform to manage users, products, customers, orders, and business analytics through a clean, responsive interface.
 
-> **Project Status:** 🚧 In Development. Milestones 1 (foundation) and 2 (database and Identity) are complete.
+> **Project Status:** 🚧 In Development. Milestones 1 (foundation), 2 (database and Identity) and 3 (authentication and authorization) are complete.
 
 ---
 
@@ -16,12 +16,14 @@ AdminFlow is designed to provide businesses with a centralized platform to manag
 | Domain model: customers, categories, products, orders, order items, refresh tokens | ✅ Milestone 2 |
 | EF Core 10 + SQL Server schema, `InitialCreate` migration, central UTC auditing | ✅ Milestone 2 |
 | ASP.NET Core Identity (Guid keys), password and lockout policy, role/admin seeding | ✅ Milestone 2 |
-| Unit and SQLite relational tests (73) | ✅ Milestone 2 |
-| JWT login, refresh-token rotation, authorization policies | ⏳ Milestone 3 |
+| JWT access tokens, HttpOnly refresh-token cookie with rotation and reuse detection | ✅ Milestone 3 |
+| Register, login, refresh, logout, current user, change password | ✅ Milestone 3 |
+| Role-based authorization policies, CSRF protection, rate limiting | ✅ Milestone 3 |
+| Unit, SQLite relational and API integration tests (178) | ✅ Milestones 2–3 |
 | Business CRUD endpoints | ⏳ Milestone 4 |
 | React frontend | ⏳ Milestone 5+ |
 
-There are no login, registration or business endpoints yet; the only HTTP endpoints are the health checks.
+The only HTTP endpoints so far are authentication and health checks. Business endpoints arrive in Milestone 4.
 
 ---
 
@@ -158,11 +160,44 @@ Tables, constraints, indexes and the refresh-token storage strategy are describe
 - `ApplicationUser : IdentityUser<Guid>` adds `FirstName`, `LastName`, `IsActive`, `CreatedAt`, `UpdatedAt`.
 - `ApplicationRole : IdentityRole<Guid>` adds `Description`, `CreatedAt`.
 - Identity tables are named `Users`, `Roles`, `UserRoles`, `UserClaims`, `UserLogins`, `UserTokens`, `RoleClaims`.
-- Registered with `AddIdentityCore` (no cookie authentication; JWT arrives in Milestone 3).
+- Registered with `AddIdentityCore` (no Identity cookie authentication); the API authenticates with JWT bearer tokens.
 - Unique emails (also enforced by a unique index), built-in password hashing.
 - Password policy: at least 8 characters with upper case, lower case, digit, symbol and 4 unique characters.
 - Lockout: 5 failed attempts lock the account for 15 minutes.
 - Seeded roles: `Admin`, `Manager`, `Staff`. One initial administrator is created from configuration only.
+
+---
+
+## Authentication & Authorization
+
+Full details: [docs/authentication-and-authorization.md](docs/authentication-and-authorization.md).
+
+- **Access tokens:** HMAC-SHA256 JWTs (15 minutes) with `sub`, `email`, `role`, `jti`, `iat`/`exp`.
+  Signature, issuer, audience and lifetime are validated.
+- **Per-request session check:** every authenticated request is rejected if the user has been
+  deactivated or their security stamp changed (for example, after a password change).
+- **Refresh tokens:** 512-bit random values sent only in an `HttpOnly; Secure; SameSite=Strict` cookie
+  scoped to `/api/v1/auth`. Only SHA-256 hashes are stored. Each refresh rotates the token, sessions
+  last at most 7 days, and reusing a rotated token revokes the whole session.
+- **CSRF:** refresh and logout require `X-Requested-With: XMLHttpRequest`, and a trusted `Origin` when one is sent.
+- **Registration:** configurable (`Registration:Enabled`, off by default and on in Development).
+  New accounts always get the Staff role.
+- **Rate limiting:** per IP on login, registration and refresh (429 with `Retry-After`), on top of the
+  Identity lockout (5 failures lock the account for 15 minutes).
+- **Policies:** `CanManageUsers`, `CanManageProducts`, `CanManageCustomers`, `CanViewCustomers`,
+  `CanManageOrders`, `CanProcessOrders`, `CanViewDashboard`, `CanViewReports`. Every endpoint
+  requires authentication unless it is explicitly anonymous.
+
+### Auth API
+
+| Method | Endpoint | Auth | Description |
+|---|---|---|---|
+| POST | `/api/v1/auth/register` | anonymous | Create a Staff account (when enabled) |
+| POST | `/api/v1/auth/login` | anonymous | Returns the access token and sets the refresh cookie |
+| POST | `/api/v1/auth/refresh` | refresh cookie + `X-Requested-With` | Rotates the cookie and returns a new access token |
+| POST | `/api/v1/auth/logout` | refresh cookie + `X-Requested-With` | Revokes the session and clears the cookie |
+| GET | `/api/v1/auth/me` | Bearer | Current user and roles |
+| POST | `/api/v1/auth/change-password` | Bearer | Changes the password and ends all sessions |
 
 ---
 
@@ -367,7 +402,21 @@ It creates any missing roles and the administrator, then exits. Running it again
 nothing and never resets an existing password. If the credentials are not configured, the
 roles are still created and a warning explains that no administrator was seeded.
 
-### 6. Frontend Setup
+### 6. JWT Signing Key
+
+The API will not start without a signing key: a random Base64 value of at least 256 bits.
+Generate one and store it in user secrets without displaying it (run from `backend/`):
+
+```powershell
+dotnet user-secrets set "Jwt:SigningKey" ([Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(48))) --project src/AdminFlow.API
+```
+
+On Git Bash, use `"$(openssl rand -base64 48)"` as the value. In production, set the
+`Jwt__SigningKey` environment variable or use a secret store. Never put the key in `appsettings*.json`.
+
+Then sign in through Swagger: call `POST /api/v1/auth/login`, click **Authorize**, and paste the `accessToken`.
+
+### 7. Frontend Setup
 
 Frontend setup instructions will be added when the React application is implemented.
 
@@ -396,17 +445,19 @@ Planned endpoint groups:
 
 Security is a core consideration in AdminFlow.
 
-Planned security practices include:
+Implemented:
 
-- ASP.NET Core Identity password hashing.
-- Short-lived JWT access tokens.
-- Rotating and revocable refresh tokens.
-- Role-based authorization.
-- Secure HTTP-only refresh-token cookies.
-- Input validation.
-- HTTPS and configured CORS policies.
-- Protection against unauthorized privilege escalation.
-- Secure storage of application secrets.
+- ASP.NET Core Identity password hashing, password policy and account lockout.
+- Short-lived JWT access tokens, invalidated immediately on deactivation or password change.
+- Rotating, revocable refresh tokens stored only as hashes, with reuse detection.
+- Secure HttpOnly, SameSite=Strict refresh-token cookies, plus CSRF header and Origin checks.
+- Role-based authorization policies with a secure-by-default fallback policy.
+- Input validation and consistent ProblemDetails errors without internal details.
+- HTTPS, explicit CORS origins with credentials, and rate limiting on sensitive endpoints.
+- Public registration that can never grant elevated roles.
+- Secrets in user secrets or environment variables only.
+
+Planned: audit logging, refresh-token cleanup, security headers, dependency scanning in CI (Milestone 7).
 
 ---
 
@@ -415,7 +466,7 @@ Planned security practices include:
 - [x] Project planning and technology selection.
 - [x] Milestone 1 – Solution and project foundation.
 - [x] Milestone 2 – Database design and Identity ([implementation notes](docs/milestone-2-implementation.md)).
-- [ ] Milestone 3 – Authentication and authorization.
+- [x] Milestone 3 – Authentication and authorization ([details](docs/authentication-and-authorization.md)).
 - [ ] Milestone 4 – Business APIs.
 - [ ] Milestone 5 – React frontend foundation.
 - [ ] Milestone 6 – Dashboard and management UI.

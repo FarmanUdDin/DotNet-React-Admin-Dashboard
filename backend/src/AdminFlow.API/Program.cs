@@ -35,9 +35,11 @@ else
 
 app.UseHttpsRedirection();
 
+// Routing is added implicitly by WebApplication before this point, so CORS, rate limiting
+// and authorization all see the selected endpoint and its metadata.
 app.UseCors(ServiceCollectionExtensions.FrontendCorsPolicy);
-
-// JWT authentication (UseAuthentication) is added in Milestone 3, before UseAuthorization.
+app.UseRateLimiter();
+app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
@@ -45,3 +47,6 @@ app.MapAdminFlowHealthChecks();
 
 await app.RunAsync();
 return 0;
+
+/// <summary>Entry point; public and partial so integration tests can host the API.</summary>
+public partial class Program;

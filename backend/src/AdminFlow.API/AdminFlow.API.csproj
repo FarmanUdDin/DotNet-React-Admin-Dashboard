@@ -3,6 +3,9 @@
   <PropertyGroup>
     <RootNamespace>AdminFlow.API</RootNamespace>
     <UserSecretsId>adminflow-api-7d1c2b8e-4f0a-4c51-9a3e-2b6f8d0e9c41</UserSecretsId>
+    <!-- XML comments feed the Swagger descriptions; undocumented members are not an error. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

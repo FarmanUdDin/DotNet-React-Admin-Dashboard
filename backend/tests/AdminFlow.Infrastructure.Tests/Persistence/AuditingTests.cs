@@ -79,7 +79,7 @@ public sealed class AuditingTests : IDisposable
         context.Users.Add(user);
         await context.SaveChangesAsync();
 
-        var token = new RefreshToken(user.Id, "hash", expected.AddDays(7));
+        var token = new RefreshToken(user.Id, "hash", expected.AddDays(7), Guid.NewGuid());
         context.RefreshTokens.Add(token);
         await context.SaveChangesAsync();
 

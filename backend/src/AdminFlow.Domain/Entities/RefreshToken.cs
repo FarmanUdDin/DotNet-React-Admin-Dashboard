@@ -1,4 +1,6 @@
 using AdminFlow.Domain.Common;
+using AdminFlow.Domain.Enums;
+using AdminFlow.Domain.Exceptions;
 
 namespace AdminFlow.Domain.Entities;
 
@@ -7,9 +9,15 @@ namespace AdminFlow.Domain.Entities;
 /// stored; the raw token value is never persisted.
 /// </summary>
 /// <remarks>
+/// <para>
 /// The owning user is an ASP.NET Core Identity type defined in Infrastructure, so
 /// the domain refers to it by <see cref="UserId"/> only.
-/// Issuing and rotating tokens is implemented in Milestone 3.
+/// </para>
+/// <para>
+/// Every sign-in starts a new token <see cref="FamilyId">family</see>; each refresh
+/// rotates the current token into a successor in the same family. Presenting a revoked
+/// token again means the family may be compromised, so the whole family is revoked.
+/// </para>
 /// </remarks>
 public sealed class RefreshToken : BaseEntity
 {
@@ -18,11 +26,21 @@ public sealed class RefreshToken : BaseEntity
         // Required by EF Core.
     }
 
-    public RefreshToken(Guid userId, string tokenHash, DateTime expiresAt, string? createdByIp = null)
+    public RefreshToken(
+        Guid userId,
+        string tokenHash,
+        DateTime expiresAt,
+        Guid familyId,
+        string? createdByIp = null)
     {
         if (userId == Guid.Empty)
         {
             throw new ArgumentException("A refresh token must belong to a user.", nameof(userId));
+        }
+
+        if (familyId == Guid.Empty)
+        {
+            throw new ArgumentException("A refresh token must belong to a token family.", nameof(familyId));
         }
 
         ArgumentException.ThrowIfNullOrWhiteSpace(tokenHash);
@@ -35,10 +53,14 @@ public sealed class RefreshToken : BaseEntity
         UserId = userId;
         TokenHash = tokenHash;
         ExpiresAt = expiresAt;
+        FamilyId = familyId;
         CreatedByIp = createdByIp;
     }
 
     public Guid UserId { get; private set; }
+
+    /// <summary>Identifies the chain of rotated tokens that started with one sign-in.</summary>
+    public Guid FamilyId { get; private set; }
 
     public string TokenHash { get; private set; } = string.Empty;
 
@@ -48,6 +70,8 @@ public sealed class RefreshToken : BaseEntity
     public DateTime CreatedAt { get; private set; }
 
     public DateTime? RevokedAt { get; private set; }
+
+    public RefreshTokenRevocationReason? RevocationReason { get; private set; }
 
     public string? ReplacedByTokenHash { get; private set; }
 
@@ -64,7 +88,11 @@ public sealed class RefreshToken : BaseEntity
     /// <summary>
     /// Revokes the token. Revoking an already revoked token keeps the original revocation details.
     /// </summary>
-    public void Revoke(DateTime utcNow, string? revokedByIp = null, string? replacedByTokenHash = null)
+    public void Revoke(
+        DateTime utcNow,
+        RefreshTokenRevocationReason reason,
+        string? revokedByIp = null,
+        string? replacedByTokenHash = null)
     {
         if (IsRevoked)
         {
@@ -72,7 +100,25 @@ public sealed class RefreshToken : BaseEntity
         }
 
         RevokedAt = utcNow;
+        RevocationReason = reason;
         RevokedByIp = revokedByIp;
         ReplacedByTokenHash = replacedByTokenHash;
+    }
+
+    /// <summary>
+    /// Revokes this token and returns its successor in the same family.
+    /// </summary>
+    /// <exception cref="DomainException">The token is revoked or expired.</exception>
+    public RefreshToken Rotate(string newTokenHash, DateTime utcNow, DateTime newExpiresAt, string? ipAddress = null)
+    {
+        if (!IsActive(utcNow))
+        {
+            throw new DomainException("Only an active refresh token can be rotated.");
+        }
+
+        var successor = new RefreshToken(UserId, newTokenHash, newExpiresAt, FamilyId, ipAddress);
+        Revoke(utcNow, RefreshTokenRevocationReason.Rotated, ipAddress, newTokenHash);
+
+        return successor;
     }
 }

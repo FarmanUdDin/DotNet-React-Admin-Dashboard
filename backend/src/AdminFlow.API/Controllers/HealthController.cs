@@ -1,4 +1,5 @@
 using AdminFlow.API.Contracts;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AdminFlow.API.Controllers;
@@ -7,6 +8,7 @@ namespace AdminFlow.API.Controllers;
 /// Lightweight liveness endpoint describing the running API.
 /// </summary>
 [ApiController]
+[AllowAnonymous]
 [Route("api/v1/health")]
 [Produces("application/json")]
 public sealed class HealthController(TimeProvider timeProvider) : ControllerBase

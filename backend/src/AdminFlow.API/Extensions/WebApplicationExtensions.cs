@@ -21,9 +21,9 @@ internal static class WebApplicationExtensions
         app.MapHealthChecks("/health", new HealthCheckOptions
         {
             Predicate = check => !check.Tags.Contains(DependencyInjection.DatabaseHealthCheckTag)
-        });
+        }).AllowAnonymous();
 
-        app.MapHealthChecks("/health/ready");
+        app.MapHealthChecks("/health/ready").AllowAnonymous();
 
         return app;
     }

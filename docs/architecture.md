@@ -29,9 +29,9 @@ the domain. Outer layers (API, Infrastructure) depend on inner layers
 | Project | Responsibility | Current contents |
 |---|---|---|
 | `AdminFlow.Domain` | Entities, value objects, enums, domain exceptions. Pure C#. | `Common/` (BaseEntity, AuditableEntity), `Entities/` (Customer, Category, Product, Order, OrderItem, RefreshToken), `Enums/OrderStatus`, `Exceptions/DomainException`. |
-| `AdminFlow.Application` | Use cases, application interfaces/abstractions, DTO contracts. | Empty `Abstractions` folder (use cases arrive in Milestones 3 and 4). |
-| `AdminFlow.Infrastructure` | Persistence (EF Core), Identity, external services, infrastructure DI. | `Identity/` (ApplicationUser, ApplicationRole, RoleNames), `Persistence/` (ApplicationDbContext, Configurations, Converters, Migrations, Seed), `DependencyInjection`. |
-| `AdminFlow.API` | Controllers, middleware, Swagger, CORS, health checks, composition root. | `Program.cs`, `HealthController`, `GlobalExceptionHandler`, `ServiceCollectionExtensions`, `WebApplicationExtensions`. |
+| `AdminFlow.Application` | Use cases, application interfaces/abstractions, DTO contracts. | `Common/Results` (Result, Error), `Features/Authentication` (DTOs, `IAuthService`, `IUserSessionValidator`, `AuthErrors`). |
+| `AdminFlow.Infrastructure` | Persistence (EF Core), Identity, external services, infrastructure DI. | `Authentication/` (AuthService, JwtTokenService, RefreshTokenService, UserSessionValidator, options), `Identity/` (ApplicationUser, ApplicationRole, RoleNames), `Persistence/` (ApplicationDbContext, Configurations, Converters, Migrations, Seed), `DependencyInjection`. |
+| `AdminFlow.API` | Controllers, middleware, Swagger, CORS, health checks, composition root. | `Program.cs`, `AuthController`, `HealthController`, `Authentication/` (JWT bearer setup, refresh cookie, CSRF filter), `Authorization/` (policies), `Configuration/` (CORS, rate limiting), `GlobalExceptionHandler`. |
 
 Identity types (`ApplicationUser`, `ApplicationRole`) live in Infrastructure because they
 derive from ASP.NET Core Identity classes. `RefreshToken` is a domain entity that refers to its
@@ -78,7 +78,7 @@ so a machine that also has a newer SDK installed still builds with .NET 10.
   - Overrides `SaveChanges`/`SaveChangesAsync` to set UTC `CreatedAt`/`UpdatedAt` from an injected `TimeProvider`.
   - Schema details: [database-design.md](database-design.md).
 - **Identity:** `AddIdentityCore` + roles + EF Core stores, registered in Infrastructure.
-  No cookie authentication is registered; JWT bearer authentication is added in Milestone 3.
+  No Identity cookie authentication is registered; the API uses JWT bearer authentication.
 - **Registration:** `AddInfrastructure()` reads `ConnectionStrings:DefaultConnection`,
   throws a clear `InvalidOperationException` if it is missing, and registers the
   context with `UseSqlServer` + `EnableRetryOnFailure` (5 retries, 10 s max delay).
@@ -122,10 +122,15 @@ pipeline is built.
 2. `UseStatusCodePages()` — empty error responses → ProblemDetails
 3. `UseSwagger()` / `UseSwaggerUI()` — **Development only**; `UseHsts()` otherwise
 4. `UseHttpsRedirection()`
-5. `UseCors("FrontendPolicy")` — origins from `Cors:AllowedOrigins`
-6. `UseAuthorization()` — `UseAuthentication()` (JWT) is inserted before this in Milestone 3
-7. `MapControllers()`
-8. `MapAdminFlowHealthChecks()`: `/health` and `/health/ready`
+5. `UseCors("FrontendPolicy")` — explicit origins from `Cors:AllowedOrigins`, credentials allowed
+6. `UseRateLimiter()` — per-IP limits on login, registration and refresh
+7. `UseAuthentication()` — JWT bearer, plus a per-request active-user and security-stamp check
+8. `UseAuthorization()` — role-based policies; the fallback policy requires authentication
+9. `MapControllers()`
+10. `MapAdminFlowHealthChecks()`: `/health` and `/health/ready` (anonymous)
+
+Routing is added implicitly by `WebApplication` before step 1, so steps 5–8 see the selected endpoint.
+The authentication endpoints are listed in [authentication-and-authorization.md](authentication-and-authorization.md).
 
 ### Endpoints
 

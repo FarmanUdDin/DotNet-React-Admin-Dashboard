@@ -96,6 +96,8 @@ erDiagram
         nvarchar(128) ReplacedByTokenHash
         nvarchar(45) CreatedByIp
         nvarchar(45) RevokedByIp
+        uniqueidentifier FamilyId
+        nvarchar(32) RevocationReason
     }
     Users {
         uniqueidentifier Id PK
@@ -201,13 +203,21 @@ The default Identity email index is made **unique**, so the database enforces
 
 ## Refresh token storage strategy
 
-- **Only a hash is stored.** The raw token is returned to the client once and never persisted.
-  `TokenHash` holds a Base64 or hex encoded SHA-256 digest (max 128 characters). It is required
-  and has a unique index for lookup.
-- **Rotation (Milestone 3):** when a token is used, it is revoked (`RevokedAt`, `RevokedByIp`), and
-  `ReplacedByTokenHash` points to its successor. If a revoked token is presented again, the whole chain
-  can be detected as reused and revoked.
+- **Only a hash is stored.** The raw token is sent to the client once, in an HttpOnly cookie, and is
+  never persisted. `TokenHash` holds the SHA-256 digest as 64 uppercase hex characters (column max 128).
+  It is required and has a unique index for lookup.
+- **Families (Milestone 3):** `FamilyId` (indexed) groups every token rotated from one sign-in.
+- **Rotation:** on refresh, the token is revoked with `RevocationReason = Rotated`, and
+  `ReplacedByTokenHash` points to its successor in the same family. The successor keeps the original
+  `ExpiresAt`, so a session has an absolute lifetime.
+- **Reuse detection:** if an already rotated token is presented again, every active token in its family
+  is revoked (`ReuseDetected`).
+- **Concurrency:** `RevokedAt` is an EF Core concurrency token, so the revoking `UPDATE` includes
+  `AND RevokedAt IS NULL` and only one of two concurrent rotations can succeed.
+- **Revocation reasons:** `Rotated`, `Logout`, `ReuseDetected`, `PasswordChanged`, `UserInactive`
+  (stored as `nvarchar(32)`).
 - **Expiry:** `ExpiresAt` (UTC). `RefreshToken.IsActive(now)` is false once revoked or expired.
+- Full flow: [authentication-and-authorization.md](authentication-and-authorization.md).
 - **Deletion:** tokens are credentials, not business history, so they **cascade** with their user.
 - `CreatedByIp` and `RevokedByIp` (max 45 characters, enough for IPv6) are optional and support auditing.
 
