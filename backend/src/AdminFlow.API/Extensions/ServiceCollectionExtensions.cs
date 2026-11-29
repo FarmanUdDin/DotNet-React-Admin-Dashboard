@@ -1,4 +1,5 @@
 using AdminFlow.API.Middleware;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.OpenApi;
 
 namespace AdminFlow.API.Extensions;
@@ -21,7 +22,7 @@ internal static class ServiceCollectionExtensions
                 context.ProblemDetails.Extensions["traceId"] = context.HttpContext.TraceIdentifier);
         services.AddExceptionHandler<GlobalExceptionHandler>();
 
-        services.AddSingleton(TimeProvider.System);
+        services.TryAddSingleton(TimeProvider.System);
 
         services.AddEndpointsApiExplorer();
         services.AddSwaggerGen(options =>

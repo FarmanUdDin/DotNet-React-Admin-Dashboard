@@ -28,10 +28,14 @@ the domain. Outer layers (API, Infrastructure) depend on inner layers
 
 | Project | Responsibility | Current contents |
 |---|---|---|
-| `AdminFlow.Domain` | Entities, value objects, enums, domain exceptions. Pure C#. | Empty (entities arrive in Milestone 2). |
-| `AdminFlow.Application` | Use cases, application interfaces/abstractions, DTO contracts. | Empty `Abstractions` folder. |
-| `AdminFlow.Infrastructure` | Persistence (EF Core), external services, infrastructure DI. | `ApplicationDbContext`, `DependencyInjection.AddInfrastructure`, `Configurations/` folder. |
-| `AdminFlow.API` | Controllers, middleware, Swagger, CORS, health checks, composition root. | `Program.cs`, `HealthController`, `GlobalExceptionHandler`, `ServiceCollectionExtensions`. |
+| `AdminFlow.Domain` | Entities, value objects, enums, domain exceptions. Pure C#. | `Common/` (BaseEntity, AuditableEntity), `Entities/` (Customer, Category, Product, Order, OrderItem, RefreshToken), `Enums/OrderStatus`, `Exceptions/DomainException`. |
+| `AdminFlow.Application` | Use cases, application interfaces/abstractions, DTO contracts. | Empty `Abstractions` folder (use cases arrive in Milestones 3 and 4). |
+| `AdminFlow.Infrastructure` | Persistence (EF Core), Identity, external services, infrastructure DI. | `Identity/` (ApplicationUser, ApplicationRole, RoleNames), `Persistence/` (ApplicationDbContext, Configurations, Converters, Migrations, Seed), `DependencyInjection`. |
+| `AdminFlow.API` | Controllers, middleware, Swagger, CORS, health checks, composition root. | `Program.cs`, `HealthController`, `GlobalExceptionHandler`, `ServiceCollectionExtensions`, `WebApplicationExtensions`. |
+
+Identity types (`ApplicationUser`, `ApplicationRole`) live in Infrastructure because they
+derive from ASP.NET Core Identity classes. `RefreshToken` is a domain entity that refers to its
+user only by `UserId`; the relationship to `ApplicationUser` is configured in Infrastructure.
 
 ## 3. Dependency rules
 
@@ -68,15 +72,21 @@ so a machine that also has a newer SDK installed still builds with .NET 10.
 - **Provider:** `Microsoft.EntityFrameworkCore.SqlServer` 10.0.x
 - **Database:** `AdminFlowDb` on `.\SQLEXPRESS`, Windows Authentication
 - **Context:** `AdminFlow.Infrastructure.Persistence.ApplicationDbContext`
-  - Derives from `DbContext` in Milestone 1 (will move to `IdentityDbContext` in Milestone 2).
+  - Derives from `IdentityDbContext<ApplicationUser, ApplicationRole, Guid>`.
   - Calls `ApplyConfigurationsFromAssembly()` so each entity gets its own
-    `IEntityTypeConfiguration<T>` class under `Infrastructure/Configurations`.
+    `IEntityTypeConfiguration<T>` class under `Persistence/Configurations`.
+  - Overrides `SaveChanges`/`SaveChangesAsync` to set UTC `CreatedAt`/`UpdatedAt` from an injected `TimeProvider`.
+  - Schema details: [database-design.md](database-design.md).
+- **Identity:** `AddIdentityCore` + roles + EF Core stores, registered in Infrastructure.
+  No cookie authentication is registered; JWT bearer authentication is added in Milestone 3.
 - **Registration:** `AddInfrastructure()` reads `ConnectionStrings:DefaultConnection`,
   throws a clear `InvalidOperationException` if it is missing, and registers the
   context with `UseSqlServer` + `EnableRetryOnFailure` (5 retries, 10 s max delay).
 - **No startup connection:** registering a `DbContext` does not open a connection,
   so the API starts even if SQL Server or the database is unavailable.
-- **No migrations yet:** the schema and first migration are created in Milestone 2.
+- **Migrations:** `InitialCreate` in `Infrastructure/Persistence/Migrations`. They are applied explicitly
+  with `dotnet ef database update`, never automatically at startup.
+- **Seeding:** `dotnet run --project src/AdminFlow.API -- --seed` runs `IdentitySeeder` and exits.
 
 ### Connection strings and secrets
 
@@ -100,7 +110,11 @@ the same rule and are never committed.
 
 1. `AddApiServices()` (API layer): controllers, ProblemDetails, `GlobalExceptionHandler`,
    `TimeProvider`, Swagger, `FrontendPolicy` CORS, health checks.
-2. `AddInfrastructure()` (Infrastructure layer): `ApplicationDbContext`.
+2. `AddInfrastructure()` (Infrastructure layer): `ApplicationDbContext`, Identity, `IdentitySeeder`,
+   and the SQL Server readiness health check.
+
+If the process is started with `--seed`, Program.cs runs the seeder and exits before the
+pipeline is built.
 
 **Middleware pipeline (in order)**
 
@@ -111,13 +125,14 @@ the same rule and are never committed.
 5. `UseCors("FrontendPolicy")` — origins from `Cors:AllowedOrigins`
 6. `UseAuthorization()` — `UseAuthentication()` (JWT) is inserted before this in Milestone 3
 7. `MapControllers()`
-8. `MapHealthChecks("/health")`
+8. `MapAdminFlowHealthChecks()`: `/health` and `/health/ready`
 
 ### Endpoints
 
 | Method | Route | Purpose |
 |---|---|---|
-| GET | `/health` | ASP.NET Core health checks (plain-text `Healthy`). No DB check yet. |
+| GET | `/health` | Liveness (plain-text `Healthy`). Excludes database checks, so it stays 200 while SQL Server is down. |
+| GET | `/health/ready` | Readiness: all checks including SQL Server connectivity (`503` when unreachable). |
 | GET | `/api/v1/health` | JSON: `status`, `application`, `version`, `timestamp` (UTC). |
 
 ### CORS

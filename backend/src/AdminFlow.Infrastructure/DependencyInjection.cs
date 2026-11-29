@@ -1,16 +1,23 @@
+using AdminFlow.Infrastructure.Identity;
 using AdminFlow.Infrastructure.Persistence;
+using AdminFlow.Infrastructure.Persistence.Seed;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace AdminFlow.Infrastructure;
 
 /// <summary>
-/// Registers infrastructure services (persistence, external integrations).
+/// Registers infrastructure services: persistence, ASP.NET Core Identity and seeding.
 /// </summary>
 public static class DependencyInjection
 {
     private const string ConnectionStringName = "DefaultConnection";
+
+    /// <summary>Health-check tag for checks that require the database (used by <c>/health/ready</c>).</summary>
+    public const string DatabaseHealthCheckTag = "database";
 
     public static IServiceCollection AddInfrastructure(
         this IServiceCollection services,
@@ -29,6 +36,8 @@ public static class DependencyInjection
                 $"'ConnectionStrings__{ConnectionStringName}' environment variable.");
         }
 
+        services.TryAddSingleton(TimeProvider.System);
+
         // AddDbContext does not open a connection at startup, so the API can
         // start even when the database has not been created yet.
         services.AddDbContext<ApplicationDbContext>(options =>
@@ -41,6 +50,42 @@ public static class DependencyInjection
                     errorNumbersToAdd: null);
             }));
 
+        services.AddAdminFlowIdentity();
+
+        services.AddOptions<AdminSeedOptions>()
+            .Bind(configuration.GetSection(AdminSeedOptions.SectionName));
+        services.AddScoped<IdentitySeeder>();
+
+        services.AddHealthChecks()
+            .AddDbContextCheck<ApplicationDbContext>(
+                name: "sql-server",
+                tags: [DatabaseHealthCheckTag]);
+
         return services;
     }
+
+    /// <summary>
+    /// Identity core services and EF Core stores. Uses <c>AddIdentityCore</c> rather than
+    /// <c>AddIdentity</c> so no cookie authentication is registered: the API will use JWT
+    /// bearer authentication (Milestone 3).
+    /// </summary>
+    internal static IdentityBuilder AddAdminFlowIdentity(this IServiceCollection services) =>
+        services
+            .AddIdentityCore<ApplicationUser>(options =>
+            {
+                options.User.RequireUniqueEmail = true;
+
+                options.Password.RequiredLength = 8;
+                options.Password.RequireDigit = true;
+                options.Password.RequireLowercase = true;
+                options.Password.RequireUppercase = true;
+                options.Password.RequireNonAlphanumeric = true;
+                options.Password.RequiredUniqueChars = 4;
+
+                options.Lockout.AllowedForNewUsers = true;
+                options.Lockout.MaxFailedAccessAttempts = 5;
+                options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+            })
+            .AddRoles<ApplicationRole>()
+            .AddEntityFrameworkStores<ApplicationDbContext>();
 }

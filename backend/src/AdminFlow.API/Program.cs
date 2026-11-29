@@ -9,6 +9,12 @@ builder.Services.AddInfrastructure(builder.Configuration);
 
 var app = builder.Build();
 
+// ---- Maintenance command: `dotnet run -- --seed` seeds roles/admin and exits -----
+if (WebApplicationExtensions.IsSeedCommand(args))
+{
+    return await app.RunIdentitySeedAsync();
+}
+
 // ---- HTTP pipeline ---------------------------------------------------------
 app.UseExceptionHandler();
 app.UseStatusCodePages();
@@ -35,6 +41,7 @@ app.UseCors(ServiceCollectionExtensions.FrontendCorsPolicy);
 app.UseAuthorization();
 
 app.MapControllers();
-app.MapHealthChecks("/health");
+app.MapAdminFlowHealthChecks();
 
 await app.RunAsync();
+return 0;

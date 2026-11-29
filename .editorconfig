@@ -21,6 +21,10 @@ trim_trailing_whitespace = false
 [*.sh]
 end_of_line = lf
 
+# EF Core migrations are generated code: exclude them from style analysis.
+[**/Migrations/*.cs]
+generated_code = true
+
 [*.cs]
 # Namespaces and usings
 csharp_style_namespace_declarations = file_scoped:warning
