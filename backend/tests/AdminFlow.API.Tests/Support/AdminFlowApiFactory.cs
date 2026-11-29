@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using AdminFlow.Infrastructure.Identity;
 using AdminFlow.Infrastructure.Persistence;
 using AdminFlow.Infrastructure.Persistence.Seed;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -9,6 +10,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
@@ -29,9 +31,13 @@ public class AdminFlowApiFactory : WebApplicationFactory<Program>
     /// <summary>Test-only credential that satisfies the password policy.</summary>
     public const string DefaultPassword = "Test-Pa55word!";
 
-    private readonly SqliteConnection _connection = new("DataSource=:memory:");
+    private SqliteConnection? _connection;
 
-    public AdminFlowApiFactory() => _connection.Open();
+    /// <summary>The connection string Program.cs sees. SQL Server factories override this.</summary>
+    protected virtual string ConnectionString => "DataSource=replaced-by-tests";
+
+    /// <summary>SQLite in memory by default; <see cref="SqlServerApiFactory"/> uses the real provider.</summary>
+    protected virtual bool UseSqlite => true;
 
     /// <summary>Random per test run; never a real secret.</summary>
     public string SigningKey { get; } = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
@@ -47,7 +53,7 @@ public class AdminFlowApiFactory : WebApplicationFactory<Program>
 
         var settings = new Dictionary<string, string?>
         {
-            ["ConnectionStrings:DefaultConnection"] = "DataSource=replaced-by-tests",
+            ["ConnectionStrings:DefaultConnection"] = ConnectionString,
             ["Jwt:Issuer"] = Issuer,
             ["Jwt:Audience"] = Audience,
             ["Jwt:SigningKey"] = SigningKey,
@@ -74,12 +80,24 @@ public class AdminFlowApiFactory : WebApplicationFactory<Program>
 
         builder.ConfigureTestServices(services =>
         {
-            services.RemoveAll<DbContextOptions<ApplicationDbContext>>();
-            services.RemoveAll<IDbContextOptionsConfiguration<ApplicationDbContext>>();
-            services.AddDbContext<ApplicationDbContext>(options => options.UseSqlite(_connection));
+            if (UseSqlite)
+            {
+                _connection = new SqliteConnection("DataSource=:memory:");
+                _connection.Open();
+
+                services.RemoveAll<DbContextOptions<ApplicationDbContext>>();
+                services.RemoveAll<IDbContextOptionsConfiguration<ApplicationDbContext>>();
+                services.AddDbContext<ApplicationDbContext>(options => options
+                    .UseSqlite(_connection)
+                    .ReplaceService<IModelCustomizer, SqliteDecimalModelCustomizer>());
+            }
 
             services.RemoveAll<TimeProvider>();
             services.AddSingleton<TimeProvider>(Clock);
+
+            // Business timestamps follow the test clock; JWT lifetimes are always checked against real time.
+            services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme,
+                options => options.TimeProvider = TimeProvider.System);
 
             // Test-only endpoints protected by each authorization policy.
             services.AddControllers().AddApplicationPart(typeof(AdminFlowApiFactory).Assembly);
@@ -91,11 +109,14 @@ public class AdminFlowApiFactory : WebApplicationFactory<Program>
         var host = base.CreateHost(builder);
 
         using var scope = host.Services.CreateScope();
-        scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.EnsureCreated();
+        InitializeDatabase(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>());
         scope.ServiceProvider.GetRequiredService<IdentitySeeder>().SeedAsync().GetAwaiter().GetResult();
 
         return host;
     }
+
+    /// <summary>Creates the schema. SQLite uses EnsureCreated; SQL Server applies the real migrations.</summary>
+    protected virtual void InitializeDatabase(ApplicationDbContext dbContext) => dbContext.Database.EnsureCreated();
 
     /// <summary>An HTTPS client that does not store cookies, so tests control them explicitly.</summary>
     public HttpClient CreateApiClient() =>
@@ -147,7 +168,7 @@ public class AdminFlowApiFactory : WebApplicationFactory<Program>
         base.Dispose(disposing);
         if (disposing)
         {
-            _connection.Dispose();
+            _connection?.Dispose();
         }
     }
 
@@ -170,4 +191,32 @@ public sealed class TestClock(DateTimeOffset start) : TimeProvider
     public override DateTimeOffset GetUtcNow() => new(Interlocked.Read(ref _ticks), TimeSpan.Zero);
 
     public void Advance(TimeSpan by) => Interlocked.Add(ref _ticks, by.Ticks);
+
+    /// <summary>
+    /// Moves the clock to a fixed instant, for example to place orders on given days. Get access
+    /// tokens before calling this: JWT lifetimes are validated against the real clock.
+    /// </summary>
+    public void Set(DateTimeOffset instant) => Interlocked.Exchange(ref _ticks, instant.UtcTicks);
+}
+
+/// <summary>
+/// SQLite (test provider only) cannot ORDER BY or SUM <c>decimal</c> columns, which it stores as
+/// TEXT. For tests, decimals are stored as REAL and rounded back to 2 decimal places. Production
+/// SQL Server keeps <c>decimal(18,2)</c>; that mapping is verified separately.
+/// </summary>
+public sealed class SqliteDecimalModelCustomizer(ModelCustomizerDependencies dependencies) : ModelCustomizer(dependencies)
+{
+    public override void Customize(ModelBuilder modelBuilder, DbContext context)
+    {
+        base.Customize(modelBuilder, context);
+
+        foreach (var property in modelBuilder.Model.GetEntityTypes()
+                     .SelectMany(e => e.GetProperties())
+                     .Where(p => p.ClrType == typeof(decimal)))
+        {
+            property.SetValueConverter(new ValueConverter<decimal, double>(
+                value => (double)value,
+                value => Math.Round((decimal)value, 2)));
+        }
+    }
 }

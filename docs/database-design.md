@@ -175,12 +175,26 @@ the item is added** and never follows later price changes. `LineTotal = UnitPric
 |---|---|
 | Unique `Products.SKU`, `Categories.Name`, `Orders.OrderNumber` | Enforce business keys and support lookup by them |
 | `Products.Name`, `Customers.Email`, `Customers(LastName, FirstName)` | Search and filtering in admin screens |
-| `Orders.OrderDate`, `Orders.Status` | Dashboard and reporting queries (recent orders, orders by status) |
+| `Orders.OrderDate` | Recent orders and date filters |
+| `IX_Orders_Status_OrderDate` (Status, OrderDate) INCLUDE (TotalAmount) | Dashboard revenue by status and date range from the index alone; also serves status filters (Milestone 4, replaces the single-column Status index) |
 | `Orders.CustomerId`, `Products.CategoryId`, `OrderItems.OrderId`, `OrderItems.ProductId` | Foreign-key joins (created by EF Core) |
 | Unique `RefreshTokens.TokenHash` | Constant-time lookup of a presented token by its hash |
 | `RefreshTokens(UserId, ExpiresAt)` | Listing or revoking a user's active tokens |
 
-Indexes are kept deliberately small. More are added when real query patterns appear (Milestone 4).
+Indexes are kept deliberately small. Customer and product search uses `LIKE '%term%'`, which no b-tree
+index can serve; that is acceptable at admin-dashboard scale, and full-text search is the upgrade path.
+
+**Concurrency tokens (no schema change):**
+- `Orders.Status`: status updates include `WHERE Status = @current`.
+- `RefreshTokens.RevokedAt`: from Milestone 3.
+
+Stock is never tracked with a token. It changes only through atomic relative `UPDATE` statements; see
+[order-management-workflow.md](order-management-workflow.md).
+
+**Migrations:**
+1. `InitialCreate`
+2. `AddRefreshTokenFamilyAndRevocationReason` (Milestone 3)
+3. `AddOrderStatusConcurrencyAndDashboardIndex` (Milestone 4: index change only)
 
 ## Identity tables
 

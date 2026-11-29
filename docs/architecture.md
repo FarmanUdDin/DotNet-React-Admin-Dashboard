@@ -29,9 +29,15 @@ the domain. Outer layers (API, Infrastructure) depend on inner layers
 | Project | Responsibility | Current contents |
 |---|---|---|
 | `AdminFlow.Domain` | Entities, value objects, enums, domain exceptions. Pure C#. | `Common/` (BaseEntity, AuditableEntity), `Entities/` (Customer, Category, Product, Order, OrderItem, RefreshToken), `Enums/OrderStatus`, `Exceptions/DomainException`. |
-| `AdminFlow.Application` | Use cases, application interfaces/abstractions, DTO contracts. | `Common/Results` (Result, Error), `Features/Authentication` (DTOs, `IAuthService`, `IUserSessionValidator`, `AuthErrors`). |
-| `AdminFlow.Infrastructure` | Persistence (EF Core), Identity, external services, infrastructure DI. | `Authentication/` (AuthService, JwtTokenService, RefreshTokenService, UserSessionValidator, options), `Identity/` (ApplicationUser, ApplicationRole, RoleNames), `Persistence/` (ApplicationDbContext, Configurations, Converters, Migrations, Seed), `DependencyInjection`. |
-| `AdminFlow.API` | Controllers, middleware, Swagger, CORS, health checks, composition root. | `Program.cs`, `AuthController`, `HealthController`, `Authentication/` (JWT bearer setup, refresh cookie, CSRF filter), `Authorization/` (policies), `Configuration/` (CORS, rate limiting), `GlobalExceptionHandler`. |
+| `AdminFlow.Application` | Use cases, application interfaces/abstractions, DTO contracts. | `Common/` (Result, Error, `PagedQuery`/`PagedResult`, `Money` validation), `Features/{Authentication,Users,Categories,Products,Customers,Orders,Dashboard}` (request/response DTOs with validation, service interfaces, error catalogs, `OrderSettings`). |
+| `AdminFlow.Infrastructure` | Persistence (EF Core), Identity, external services, infrastructure DI. | `Authentication/` (AuthService, JwtTokenService, RefreshTokenService, UserSessionValidator, options), `Business/` (Category, Product, Customer, Order and Dashboard services, order numbers), `Identity/` (ApplicationUser, ApplicationRole, RoleNames, UserManagementService), `Persistence/` (ApplicationDbContext, Configurations, Converters, Migrations, Querying, Seed), `DependencyInjection`. |
+| `AdminFlow.API` | Controllers, middleware, Swagger, CORS, health checks, composition root. | `Program.cs`, controllers (`Auth`, `Users`/`Roles`, `Categories`, `Products`, `Customers`, `Orders`, `Dashboard`, `Health`), `Authentication/` (JWT bearer setup, refresh cookie, CSRF filter), `Authorization/` (policies), `Configuration/` (CORS, rate limiting), `GlobalExceptionHandler`. |
+
+**Where business logic lives:** invariants and state machines are in the Domain (`Order` transitions,
+tax rounding, price snapshots, stock rules). Contracts, validation and error catalogs are in Application.
+Use cases that need EF Core or Identity (transactions, atomic stock updates, queries) are implemented in
+Infrastructure behind the Application interfaces. Controllers only translate HTTP to service calls.
+There is no generic repository: services use `ApplicationDbContext` directly, with projections.
 
 Identity types (`ApplicationUser`, `ApplicationRole`) live in Infrastructure because they
 derive from ASP.NET Core Identity classes. `RefreshToken` is a domain entity that refers to its

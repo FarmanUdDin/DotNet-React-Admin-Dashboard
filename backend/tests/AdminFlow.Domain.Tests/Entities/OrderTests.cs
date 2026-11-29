@@ -101,18 +101,118 @@ public sealed class OrderTests
         Assert.Throws<DomainException>(() => order.SetTax(1m));
     }
 
-    [Theory]
-    [InlineData(OrderStatus.Delivered)]
-    [InlineData(OrderStatus.Cancelled)]
-    public void Delivered_and_cancelled_orders_are_final(OrderStatus finalStatus)
-    {
-        var order = NewOrder();
-        order.ChangeStatus(finalStatus);
-
-        Assert.Throws<DomainException>(() => order.ChangeStatus(OrderStatus.Processing));
-    }
-
     [Fact]
     public void Undefined_status_values_are_rejected() =>
         Assert.Throws<ArgumentOutOfRangeException>(() => NewOrder().ChangeStatus((OrderStatus)42));
+
+    [Fact]
+    public void The_happy_path_runs_from_pending_to_delivered()
+    {
+        var order = NewOrder();
+
+        order.ChangeStatus(OrderStatus.Confirmed);
+        order.ChangeStatus(OrderStatus.Processing);
+        order.ChangeStatus(OrderStatus.Shipped);
+        order.ChangeStatus(OrderStatus.Delivered);
+
+        Assert.Equal(OrderStatus.Delivered, order.Status);
+        Assert.Empty(order.AllowedTransitions);
+    }
+
+    public static TheoryData<OrderStatus, OrderStatus, bool> TransitionMatrix()
+    {
+        var allowed = new HashSet<(OrderStatus, OrderStatus)>
+        {
+            (OrderStatus.Pending, OrderStatus.Confirmed), (OrderStatus.Pending, OrderStatus.Cancelled),
+            (OrderStatus.Confirmed, OrderStatus.Processing), (OrderStatus.Confirmed, OrderStatus.Cancelled),
+            (OrderStatus.Processing, OrderStatus.Shipped), (OrderStatus.Processing, OrderStatus.Cancelled),
+            (OrderStatus.Shipped, OrderStatus.Delivered)
+        };
+
+        var data = new TheoryData<OrderStatus, OrderStatus, bool>();
+        foreach (var from in Enum.GetValues<OrderStatus>())
+        {
+            foreach (var to in Enum.GetValues<OrderStatus>())
+            {
+                data.Add(from, to, allowed.Contains((from, to)));
+            }
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(TransitionMatrix))]
+    public void Only_defined_transitions_are_allowed(OrderStatus from, OrderStatus to, bool expected)
+    {
+        Assert.Equal(expected, Order.AllowedTransitionsFrom(from).Contains(to));
+    }
+
+    [Theory]
+    [InlineData(OrderStatus.Shipped)]
+    [InlineData(OrderStatus.Delivered)]
+    public void Orders_cannot_be_cancelled_after_shipment(OrderStatus shippedOrLater)
+    {
+        var order = NewOrder();
+        foreach (var step in new[] { OrderStatus.Confirmed, OrderStatus.Processing, OrderStatus.Shipped, OrderStatus.Delivered })
+        {
+            order.ChangeStatus(step);
+            if (step == shippedOrLater)
+            {
+                break;
+            }
+        }
+
+        Assert.Throws<DomainException>(() => order.ChangeStatus(OrderStatus.Cancelled));
+    }
+
+    [Fact]
+    public void Cancelled_orders_are_final_and_cannot_be_cancelled_twice()
+    {
+        var order = NewOrder();
+        order.ChangeStatus(OrderStatus.Cancelled);
+
+        Assert.Throws<DomainException>(() => order.ChangeStatus(OrderStatus.Cancelled));
+        Assert.Throws<DomainException>(() => order.ChangeStatus(OrderStatus.Confirmed));
+    }
+
+    [Fact]
+    public void Skipping_steps_is_rejected()
+    {
+        Assert.Throws<DomainException>(() => NewOrder().ChangeStatus(OrderStatus.Shipped));
+        Assert.Throws<DomainException>(() => NewOrder().ChangeStatus(OrderStatus.Pending));
+    }
+
+    [Theory]
+    [InlineData("100.00", "0.10", "10.00", "110.00")]
+    [InlineData("19.99", "0.08", "1.60", "21.59")]   // 1.5992 -> 1.60
+    [InlineData("0.25", "0.10", "0.03", "0.28")]     // 0.025 midpoint -> away from zero
+    [InlineData("33.33", "0", "0.00", "33.33")]
+    public void Tax_is_calculated_on_the_subtotal_with_commercial_rounding(
+        string price, string rate, string expectedTax, string expectedTotal)
+    {
+        var order = NewOrder();
+        order.AddItem(NewProduct(decimal.Parse(price, System.Globalization.CultureInfo.InvariantCulture)), 1);
+
+        order.ApplyTaxRate(decimal.Parse(rate, System.Globalization.CultureInfo.InvariantCulture));
+
+        Assert.Equal(decimal.Parse(expectedTax, System.Globalization.CultureInfo.InvariantCulture), order.Tax);
+        Assert.Equal(decimal.Parse(expectedTotal, System.Globalization.CultureInfo.InvariantCulture), order.TotalAmount);
+        Assert.Equal(order.Subtotal + order.Tax, order.TotalAmount);
+    }
+
+    [Theory]
+    [InlineData("-0.01")]
+    [InlineData("1.01")]
+    public void Tax_rate_must_be_a_fraction(string rate) =>
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            NewOrder().ApplyTaxRate(decimal.Parse(rate, System.Globalization.CultureInfo.InvariantCulture)));
+
+    [Fact]
+    public void Revenue_statuses_exclude_pending_and_cancelled()
+    {
+        Assert.DoesNotContain(OrderStatus.Pending, Order.RevenueStatuses);
+        Assert.DoesNotContain(OrderStatus.Cancelled, Order.RevenueStatuses);
+        Assert.Contains(OrderStatus.Delivered, Order.RevenueStatuses);
+    }
 }

@@ -4,7 +4,7 @@ A modern, full-stack business administration dashboard built with **ASP.NET Core
 
 AdminFlow is designed to provide businesses with a centralized platform to manage users, products, customers, orders, and business analytics through a clean, responsive interface.
 
-> **Project Status:** 🚧 In Development. Milestones 1 (foundation), 2 (database and Identity) and 3 (authentication and authorization) are complete.
+> **Project Status:** 🚧 In Development. Milestones 1–4 (foundation, database and Identity, authentication and authorization, business APIs and dashboard analytics) are complete.
 
 ---
 
@@ -19,11 +19,12 @@ AdminFlow is designed to provide businesses with a centralized platform to manag
 | JWT access tokens, HttpOnly refresh-token cookie with rotation and reuse detection | ✅ Milestone 3 |
 | Register, login, refresh, logout, current user, change password | ✅ Milestone 3 |
 | Role-based authorization policies, CSRF protection, rate limiting | ✅ Milestone 3 |
-| Unit, SQLite relational and API integration tests (178) | ✅ Milestones 2–3 |
-| Business CRUD endpoints | ⏳ Milestone 4 |
+| User and role management with an invitation (password setup) workflow | ✅ Milestone 4 |
+| Categories, products and stock, customers | ✅ Milestone 4 |
+| Orders: server-side pricing and tax, atomic stock reservation, status workflow, cancellation | ✅ Milestone 4 |
+| Dashboard: summary, sales overview, recent orders, top products | ✅ Milestone 4 |
+| Unit, SQLite relational, API integration and SQL Server concurrency tests (342) | ✅ Milestones 2–4 |
 | React frontend | ⏳ Milestone 5+ |
-
-The only HTTP endpoints so far are authentication and health checks. Business endpoints arrive in Milestone 4.
 
 ---
 
@@ -324,6 +325,10 @@ Run the tests:
 dotnet test AdminFlow.sln
 ```
 
+The SQL Server concurrency and dashboard tests create a throwaway `AdminFlowDb_Tests_*` database from
+the migrations and drop it afterwards. They try `ADMINFLOW_TEST_SQLSERVER`, then `.\SQLEXPRESS`, then `.`,
+and are reported as **skipped** if no SQL Server is reachable.
+
 ### 3. Database Configuration
 
 AdminFlow uses SQL Server Express.
@@ -424,20 +429,38 @@ Frontend setup instructions will be added when the React application is implemen
 
 ## API Design
 
-API endpoints use versioning through the `/api/v1` prefix.
+API endpoints use versioning through the `/api/v1` prefix. Full reference with examples:
+[docs/business-api-design.md](docs/business-api-design.md). Order rules and concurrency:
+[docs/order-management-workflow.md](docs/order-management-workflow.md).
 
-Planned endpoint groups:
+| Module | Endpoints | Admin | Manager | Staff |
+|---|---|:-:|:-:|:-:|
+| Authentication | `/auth/register`, `login`, `refresh`, `logout`, `me`, `change-password`, `setup-password` | ✅ | ✅ | ✅ |
+| Users | `GET/POST /users`, `GET/PUT /users/{id}`, `PATCH /users/{id}/status`, `PUT /users/{id}/roles`, `POST /users/{id}/password-setup` | ✅ | — | — |
+| Roles | `GET /roles` | ✅ | — | — |
+| Categories | `GET/POST /categories`, `GET/PUT /categories/{id}`, `PATCH /categories/{id}/status` | ✅ | ✅ | read |
+| Products | `GET/POST /products`, `GET/PUT /products/{id}`, `PATCH /products/{id}/status`, `PATCH /products/{id}/stock` | ✅ | ✅ | read |
+| Customers | `GET/POST /customers`, `GET/PUT/DELETE /customers/{id}`, `PATCH /customers/{id}/status`, `GET /customers/{id}/orders` | ✅ | ✅ | read |
+| Orders | `GET/POST /orders`, `GET /orders/{id}`, `GET /orders/{id}/items`, `PATCH /orders/{id}/status` | ✅ | ✅ | view, create, progress (no cancel) |
+| Dashboard | `/dashboard/summary`, `sales-overview`, `recent-orders`, `top-products` | ✅ | ✅ | ✅ |
 
-| Module | Endpoint |
-|---|---|
-| Authentication | `/api/v1/auth` |
-| Dashboard | `/api/v1/dashboard` |
-| Users | `/api/v1/users` |
-| Roles | `/api/v1/roles` |
-| Products | `/api/v1/products` |
-| Categories | `/api/v1/categories` |
-| Customers | `/api/v1/customers` |
-| Orders | `/api/v1/orders` |
+### Business features
+
+- **Lists:** `page`, `pageSize` (default 10, max 100), `search`, whitelisted `sortBy`, and `sortDirection`.
+  Filtering and paging run in the database, and results use one paged response format.
+- **Users:** admin-created accounts have no password until the user completes a single-use setup link.
+  Changing roles takes effect immediately. Admins can't lock themselves out, and the last active admin
+  is protected.
+- **Products:** SKUs are unique and case-insensitive, and prices are `decimal(18,2)`. Stock changes only
+  through atomic relative adjustments and can never go negative. Products are deactivated, not deleted.
+- **Orders:**
+  - Only product ids and quantities are accepted; the server prices every line, snapshots the unit price,
+    and applies a configurable tax (`Orders:TaxRate`, default 10 %, commercial rounding).
+  - Stock is reserved atomically in one transaction, so concurrent orders can't oversell.
+  - Status follows an explicit transition graph. Cancellation is allowed before shipment and restores
+    stock exactly once.
+- **Dashboard:** revenue counts Confirmed, Processing, Shipped and Delivered orders, never Pending or
+  Cancelled ones. All aggregation runs in SQL Server.
 
 ---
 
@@ -467,7 +490,7 @@ Planned: audit logging, refresh-token cleanup, security headers, dependency scan
 - [x] Milestone 1 – Solution and project foundation.
 - [x] Milestone 2 – Database design and Identity ([implementation notes](docs/milestone-2-implementation.md)).
 - [x] Milestone 3 – Authentication and authorization ([details](docs/authentication-and-authorization.md)).
-- [ ] Milestone 4 – Business APIs.
+- [x] Milestone 4 – Business APIs and dashboard analytics ([API design](docs/business-api-design.md), [order workflow](docs/order-management-workflow.md)).
 - [ ] Milestone 5 – React frontend foundation.
 - [ ] Milestone 6 – Dashboard and management UI.
 - [ ] Milestone 7 – Testing and security.

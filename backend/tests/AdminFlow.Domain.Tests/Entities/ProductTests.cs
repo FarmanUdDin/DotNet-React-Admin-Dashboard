@@ -27,6 +27,7 @@ public sealed class ProductTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new Product("Keyboard", "KB-001", 1m, -1, CategoryId));
         Assert.ThrowsAny<ArgumentException>(() => new Product("Keyboard", " ", 1m, 0, CategoryId));
         Assert.ThrowsAny<ArgumentException>(() => new Product("Keyboard", "KB-001", 1m, 0, Guid.Empty));
+        Assert.ThrowsAny<ArgumentException>(() => new Product("Keyboard", "KB-001", 1.005m, 0, CategoryId));
     }
 
     [Fact]

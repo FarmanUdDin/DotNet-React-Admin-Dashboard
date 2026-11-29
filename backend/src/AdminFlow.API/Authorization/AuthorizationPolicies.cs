@@ -15,6 +15,9 @@ public static class AuthorizationPolicies
     /// <summary>Create, update and delete products and categories.</summary>
     public const string CanManageProducts = nameof(CanManageProducts);
 
+    /// <summary>Read products and categories (Staff included).</summary>
+    public const string CanViewProducts = nameof(CanViewProducts);
+
     /// <summary>Create, update and delete customers.</summary>
     public const string CanManageCustomers = nameof(CanManageCustomers);
 
@@ -38,6 +41,7 @@ public static class AuthorizationPolicies
             .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())
             .AddPolicy(CanManageUsers, policy => policy.RequireRole(RoleNames.Admin))
             .AddPolicy(CanManageProducts, policy => policy.RequireRole(RoleNames.Admin, RoleNames.Manager))
+            .AddPolicy(CanViewProducts, policy => policy.RequireRole(RoleNames.Admin, RoleNames.Manager, RoleNames.Staff))
             .AddPolicy(CanManageCustomers, policy => policy.RequireRole(RoleNames.Admin, RoleNames.Manager))
             .AddPolicy(CanViewCustomers, policy => policy.RequireRole(RoleNames.Admin, RoleNames.Manager, RoleNames.Staff))
             .AddPolicy(CanManageOrders, policy => policy.RequireRole(RoleNames.Admin, RoleNames.Manager))

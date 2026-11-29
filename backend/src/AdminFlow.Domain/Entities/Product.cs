@@ -64,6 +64,12 @@ public sealed class Product : AuditableEntity
     public void ChangePrice(decimal price)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(price);
+
+        if (decimal.Round(price, 2) != price)
+        {
+            throw new ArgumentException("Prices are stored with two decimal places.", nameof(price));
+        }
+
         Price = price;
     }
 

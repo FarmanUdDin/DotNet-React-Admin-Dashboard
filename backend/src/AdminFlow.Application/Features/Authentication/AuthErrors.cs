@@ -48,6 +48,11 @@ public static class AuthErrors
         "The user session is no longer valid.",
         ErrorType.Unauthorized);
 
+    public static readonly Error InvalidPasswordSetup = new(
+        "auth.invalid_password_setup",
+        "The password setup link is invalid or has expired. Ask an administrator for a new one.",
+        ErrorType.Validation);
+
     public static Error PasswordPolicy(string field, IEnumerable<string> messages) =>
         Error.Validation(
             "auth.password_policy",

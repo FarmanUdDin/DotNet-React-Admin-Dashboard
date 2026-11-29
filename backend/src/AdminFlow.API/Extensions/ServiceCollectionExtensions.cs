@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using AdminFlow.API.Authentication;
 using AdminFlow.API.Authorization;
 using AdminFlow.API.Configuration;
@@ -19,7 +20,10 @@ internal static class ServiceCollectionExtensions
         this IServiceCollection services,
         IConfiguration configuration)
     {
-        services.AddControllers();
+        // Enums travel as names ("Pending", "Cancelled"); numeric values are rejected.
+        services.AddControllers()
+            .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(
+                new JsonStringEnumConverter(allowIntegerValues: false)));
 
         services.AddProblemDetails(options =>
             options.CustomizeProblemDetails = context =>

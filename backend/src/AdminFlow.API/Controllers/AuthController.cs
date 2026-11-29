@@ -107,6 +107,22 @@ public sealed class AuthController(IAuthService authService, RefreshTokenCookie 
         return NoContent();
     }
 
+    /// <summary>
+    /// Completes an administrator invitation: sets the password using the single-use setup token from
+    /// <c>POST /api/v1/users</c>. The response is identical for unknown emails and invalid or expired tokens.
+    /// </summary>
+    [HttpPost("setup-password")]
+    [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.Login)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
+    public async Task<IActionResult> SetupPassword(SetupPasswordRequest request, CancellationToken cancellationToken)
+    {
+        var result = await authService.SetupPasswordAsync(request, cancellationToken);
+        return result.IsSuccess ? NoContent() : this.ToProblem(result.Error);
+    }
+
     /// <summary>Returns the signed-in user and their current roles.</summary>
     [HttpGet("me")]
     [Authorize]

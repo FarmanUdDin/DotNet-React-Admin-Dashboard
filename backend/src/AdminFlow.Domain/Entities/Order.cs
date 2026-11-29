@@ -6,10 +6,30 @@ namespace AdminFlow.Domain.Entities;
 
 /// <summary>
 /// A customer order. Totals are derived from its items and are recalculated
-/// whenever an item or the tax amount changes.
+/// whenever an item or the tax changes; clients never supply amounts.
 /// </summary>
 public sealed class Order : AuditableEntity
 {
+    /// <summary>
+    /// The only permitted status changes. Cancellation is possible until the order ships;
+    /// after that a return workflow (not implemented) would be required.
+    /// </summary>
+    private static readonly Dictionary<OrderStatus, OrderStatus[]> Transitions = new()
+    {
+        [OrderStatus.Pending] = [OrderStatus.Confirmed, OrderStatus.Cancelled],
+        [OrderStatus.Confirmed] = [OrderStatus.Processing, OrderStatus.Cancelled],
+        [OrderStatus.Processing] = [OrderStatus.Shipped, OrderStatus.Cancelled],
+        [OrderStatus.Shipped] = [OrderStatus.Delivered],
+        [OrderStatus.Delivered] = [],
+        [OrderStatus.Cancelled] = []
+    };
+
+    /// <summary>
+    /// Statuses whose orders count as revenue: confirmed and later, never pending or cancelled.
+    /// </summary>
+    public static readonly IReadOnlyList<OrderStatus> RevenueStatuses =
+        [OrderStatus.Confirmed, OrderStatus.Processing, OrderStatus.Shipped, OrderStatus.Delivered];
+
     private readonly List<OrderItem> _items = [];
 
     private Order()
@@ -38,7 +58,7 @@ public sealed class Order : AuditableEntity
         UpdateNotes(notes);
     }
 
-    /// <summary>Human-readable, unique order reference (e.g. ORD-2026-000123).</summary>
+    /// <summary>Human-readable, unique order reference (e.g. ORD-20261129-7KQ2M9XA).</summary>
     public string OrderNumber { get; private set; } = string.Empty;
 
     public Guid CustomerId { get; private set; }
@@ -58,6 +78,13 @@ public sealed class Order : AuditableEntity
     public string? Notes { get; private set; }
 
     public IReadOnlyCollection<OrderItem> Items => _items.AsReadOnly();
+
+    public static IReadOnlyList<OrderStatus> AllowedTransitionsFrom(OrderStatus status) =>
+        Transitions.TryGetValue(status, out var next) ? next : [];
+
+    public IReadOnlyList<OrderStatus> AllowedTransitions => AllowedTransitionsFrom(Status);
+
+    public bool CanTransitionTo(OrderStatus newStatus) => AllowedTransitions.Contains(newStatus);
 
     /// <summary>
     /// Adds a product to the order at its current price. Adding the same product
@@ -92,6 +119,7 @@ public sealed class Order : AuditableEntity
         return item;
     }
 
+    /// <summary>Sets an explicit tax amount.</summary>
     public void SetTax(decimal tax)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(tax);
@@ -101,12 +129,30 @@ public sealed class Order : AuditableEntity
         RecalculateTotals();
     }
 
+    /// <summary>
+    /// Calculates tax on the order subtotal: <c>round(Subtotal × rate, 2)</c>, rounding
+    /// midpoints away from zero (commercial rounding). Tax is computed once per order,
+    /// not per line, so it cannot drift from the subtotal.
+    /// </summary>
+    /// <param name="rate">A fraction between 0 and 1, e.g. 0.10 for 10 %.</param>
+    public void ApplyTaxRate(decimal rate)
+    {
+        if (rate is < 0m or > 1m)
+        {
+            throw new ArgumentOutOfRangeException(nameof(rate), rate, "The tax rate must be between 0 and 1.");
+        }
+
+        SetTax(Math.Round(Subtotal * rate, 2, MidpointRounding.AwayFromZero));
+    }
+
     public void UpdateNotes(string? notes) =>
         Notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
 
     /// <summary>
-    /// Moves the order to a new status. Delivered and cancelled orders are final.
+    /// Moves the order along its lifecycle. Only the transitions in
+    /// <see cref="AllowedTransitionsFrom"/> are allowed.
     /// </summary>
+    /// <exception cref="DomainException">The transition is not allowed.</exception>
     public void ChangeStatus(OrderStatus newStatus)
     {
         if (!Enum.IsDefined(newStatus))
@@ -114,9 +160,9 @@ public sealed class Order : AuditableEntity
             throw new ArgumentOutOfRangeException(nameof(newStatus), newStatus, "Unknown order status.");
         }
 
-        if (Status is OrderStatus.Delivered or OrderStatus.Cancelled)
+        if (!CanTransitionTo(newStatus))
         {
-            throw new DomainException($"Order '{OrderNumber}' is {Status} and can no longer change status.");
+            throw new DomainException($"Order '{OrderNumber}' cannot change from {Status} to {newStatus}.");
         }
 
         Status = newStatus;

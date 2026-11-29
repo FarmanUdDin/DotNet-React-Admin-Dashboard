@@ -1,4 +1,11 @@
 using AdminFlow.Application.Features.Authentication.Interfaces;
+using AdminFlow.Application.Features.Categories;
+using AdminFlow.Application.Features.Customers;
+using AdminFlow.Application.Features.Dashboard;
+using AdminFlow.Application.Features.Orders;
+using AdminFlow.Application.Features.Products;
+using AdminFlow.Application.Features.Users;
+using AdminFlow.Infrastructure.Business;
 using AdminFlow.Infrastructure.Authentication;
 using AdminFlow.Infrastructure.Identity;
 using AdminFlow.Infrastructure.Persistence;
@@ -60,6 +67,8 @@ public static class DependencyInjection
             .Bind(configuration.GetSection(AdminSeedOptions.SectionName));
         services.AddScoped<IdentitySeeder>();
 
+        services.AddAdminFlowBusinessServices(configuration);
+
         services.AddHealthChecks()
             .AddDbContextCheck<ApplicationDbContext>(
                 name: "sql-server",
@@ -97,13 +106,42 @@ public static class DependencyInjection
         return services;
     }
 
+    /// <summary>Catalog, customer, order, dashboard and user-management use cases.</summary>
+    internal static IServiceCollection AddAdminFlowBusinessServices(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        services.AddOptions<OrderSettings>()
+            .Bind(configuration.GetSection(OrderSettings.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        services.AddScoped<ICategoryService, CategoryService>();
+        services.AddScoped<IProductService, ProductService>();
+        services.AddScoped<ICustomerService, CustomerService>();
+        services.AddScoped<IOrderService, OrderService>();
+        services.AddScoped<IDashboardService, DashboardService>();
+        services.AddScoped<IUserManagementService, UserManagementService>();
+
+        // Password setup tokens (administrator invitations) are valid for this long.
+        var setupHours = configuration.GetValue("Users:PasswordSetupTokenLifetimeHours", 72);
+        services.Configure<DataProtectionTokenProviderOptions>(options =>
+            options.TokenLifespan = TimeSpan.FromHours(Math.Clamp(setupHours, 1, 24 * 7)));
+
+        return services;
+    }
+
     /// <summary>
     /// Identity core services and EF Core stores. Uses <c>AddIdentityCore</c> rather than
     /// <c>AddIdentity</c> so no cookie authentication is registered: the API uses JWT
-    /// bearer authentication.
+    /// bearer authentication. The default token providers (backed by ASP.NET Core Data
+    /// Protection) issue the password setup tokens.
     /// </summary>
-    internal static IdentityBuilder AddAdminFlowIdentity(this IServiceCollection services) =>
-        services
+    internal static IdentityBuilder AddAdminFlowIdentity(this IServiceCollection services)
+    {
+        services.AddDataProtection();
+
+        return services
             .AddIdentityCore<ApplicationUser>(options =>
             {
                 options.User.RequireUniqueEmail = true;
@@ -120,5 +158,7 @@ public static class DependencyInjection
                 options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
             })
             .AddRoles<ApplicationRole>()
-            .AddEntityFrameworkStores<ApplicationDbContext>();
+            .AddEntityFrameworkStores<ApplicationDbContext>()
+            .AddDefaultTokenProviders();
+    }
 }

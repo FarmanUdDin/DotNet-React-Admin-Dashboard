@@ -196,6 +196,41 @@ internal sealed partial class AuthService(
         return ToUserResponse(user, [.. roles]);
     }
 
+    public async Task<Result> SetupPasswordAsync(SetupPasswordRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        // Unknown, inactive and invalid-token cases share one response, so the endpoint cannot be
+        // used to discover accounts.
+        var user = await userManager.FindByEmailAsync(request.Email.Trim());
+        if (user is not { IsActive: true })
+        {
+            return AuthErrors.InvalidPasswordSetup;
+        }
+
+        // Verifies the single-use token first, then enforces the password policy, hashes the password
+        // and rotates the security stamp, which invalidates the token and any outstanding access tokens.
+        var result = await userManager.ResetPasswordAsync(user, request.Token, request.NewPassword);
+        if (!result.Succeeded)
+        {
+            if (result.Errors.Any(e => e.Code == nameof(IdentityErrorDescriber.InvalidToken)))
+            {
+                return AuthErrors.InvalidPasswordSetup;
+            }
+
+            var passwordErrors = result.Errors.Where(e => e.Code.StartsWith("Password", StringComparison.Ordinal)).ToList();
+            return passwordErrors.Count > 0
+                ? AuthErrors.PasswordPolicy(nameof(SetupPasswordRequest.NewPassword), passwordErrors.Select(e => e.Description))
+                : AuthErrors.IdentityValidation(GroupErrors(result, string.Empty));
+        }
+
+        await refreshTokenService.RevokeAllForUserAsync(
+            user.Id, RefreshTokenRevocationReason.PasswordChanged, null, cancellationToken);
+        LogPasswordSetUp(user.Id);
+
+        return Result.Success();
+    }
+
     public async Task<Result> ChangePasswordAsync(
         Guid userId,
         ChangePasswordRequest request,
@@ -313,6 +348,9 @@ internal sealed partial class AuthService(
 
     [LoggerMessage(EventId = 3003, Level = LogLevel.Warning, Message = "Failed sign-in for user {UserId}: {Reason}.")]
     private partial void LogLoginFailed(Guid? userId, string reason);
+
+    [LoggerMessage(EventId = 3005, Level = LogLevel.Information, Message = "User {UserId} set their password with a setup token.")]
+    private partial void LogPasswordSetUp(Guid userId);
 
     [LoggerMessage(EventId = 3004, Level = LogLevel.Information,
         Message = "User {UserId} changed their password; all refresh tokens were revoked.")]

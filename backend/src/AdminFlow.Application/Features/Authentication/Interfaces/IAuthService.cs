@@ -27,6 +27,12 @@ public interface IAuthService
 
     Task<Result<UserResponse>> GetCurrentUserAsync(Guid userId, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Sets the password of an administrator-created account using its setup token, then ends
+    /// any existing sessions. The response is the same for unknown emails and invalid tokens.
+    /// </summary>
+    Task<Result> SetupPasswordAsync(SetupPasswordRequest request, CancellationToken cancellationToken = default);
+
     /// <summary>Changes the password and ends every session of the user.</summary>
     Task<Result> ChangePasswordAsync(
         Guid userId,
