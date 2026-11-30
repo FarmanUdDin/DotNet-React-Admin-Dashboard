@@ -26,6 +26,14 @@ export interface LoginRequest {
   password: string
 }
 
+/** SetupPasswordRequest (redeems an administrator invitation) */
+export interface SetupPasswordRequest {
+  email: string
+  token: string
+  newPassword: string
+  confirmNewPassword: string
+}
+
 /** ChangePasswordRequest */
 export interface ChangePasswordRequest {
   currentPassword: string

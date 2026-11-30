@@ -1,6 +1,8 @@
-# AdminFlow — Frontend Architecture (Milestone 5)
+# AdminFlow — Frontend Architecture (Milestones 5–6)
 
 React single-page application in `frontend/`, talking to the ASP.NET Core API from Milestones 1–4.
+Milestone 5 built the foundation (session handling, layout, dashboard). Milestone 6 added the
+management UI: forms, the order workflow and user administration (section 9).
 
 ## 1. Technology
 
@@ -31,29 +33,31 @@ frontend/
     ├── main.tsx, index.css            # entry; Tailwind design tokens
     ├── app/                           # App, providers, router, query-client
     ├── components/
-    │   ├── ui/                        # Button, Field (Input/PasswordInput/Select), Card, Badge,
-    │   │                              # Table, Pagination, SearchInput, Dropdown, Feedback
-    │   │                              # (Skeleton/EmptyState/ErrorState/Alert), Spinner, Toast
-    │   └── shared/                    # BrandMark, ErrorBoundary, StatusPages (403/404),
-    │                                  # ResourceListPage, list-filters, OrderStatusBadge
+    │   ├── ui/                        # Button, Field (Input/PasswordInput/Select/Textarea), Card,
+    │   │                              # Badge, Table, Pagination, SearchInput, Dropdown, Dialog +
+    │   │                              # ConfirmDialog, Feedback (Skeleton/EmptyState/ErrorState/
+    │   │                              # Alert), Spinner, Toast
+    │   └── shared/                    # BrandMark, ErrorBoundary, StatusPages (403/404), PageHeader,
+    │                                  # DataTable, RowActions, DetailList, SearchPicker,
+    │                                  # OrderStatusBadge
+    ├── hooks/useListParams.ts         # URL-backed paging, search, sort and filters
     ├── features/
-    │   ├── auth/                      # AuthProvider, RouteGuards, LoginForm/LoginPage,
-    │   │                              # auth-api, auth-context, permissions, schemas, types
-    │   ├── dashboard/                 # api (queries), StatCards, SalesOverviewChart,
-    │   │                              # RecentOrdersCard, TopProductsCard, DashboardPage
+    │   ├── auth/                      # AuthProvider, RouteGuards, Can, usePermission, LoginPage,
+    │   │                              # SetupPasswordPage, auth-api, permissions, schemas, types
+    │   ├── dashboard/                 # api (queries), stat cards, chart, recent orders, top products
     │   ├── profile/                   # ProfilePage, ChangePasswordForm, schemas
-    │   └── users | products | categories | customers | orders/pages/   # read-only lists
-    ├── layouts/                       # AppLayout, Sidebar, Topbar, navigation config
+    │   ├── categories/ products/      # api.ts (types, query keys, queries, mutations), schemas.ts,
+    │   ├── customers/ orders/ users/  # components/ (form dialogs), pages/, *.test.tsx
+    ├── layouts/                       # AppLayout, Sidebar, Topbar, Breadcrumbs, navigation config
     ├── services/
     │   ├── api/                       # api-client, api-error, auth-interceptor
     │   └── auth/                      # token-store, session (single-flight refresh)
     ├── types/api.ts                   # PagedResult, ProblemDetails, RoleName, OrderStatus
-    ├── utils/                         # cn, format (currency, dates, UTC helpers)
-    └── test/                          # setup, MSW server, render helpers
+    ├── utils/                         # cn, format (currency, dates, UTC), form-errors
+    └── test/                          # setup, MSW server, fixtures (test-only shapes), render helpers
 ```
 
-Feature folders only contain what exists. The management pages for users, products, categories,
-customers and orders are read-only lists in this milestone (see section 10).
+Each feature owns its API module. Pages never call axios directly.
 
 ## 3. API contracts
 
@@ -66,8 +70,17 @@ The TypeScript types mirror the C# DTOs exactly (camelCase, enums as names, `Dat
 | `POST /auth/logout` → 204 | `authApi.logout` |
 | `GET /auth/me` → `UserResponse` | Profile page |
 | `POST /auth/change-password` `{ currentPassword, newPassword, confirmNewPassword }` → 204 | ChangePasswordForm |
+| `POST /auth/setup-password` `{ email, token, newPassword, confirmNewPassword }` → 204 | SetupPasswordPage (invitation links) |
 | `GET /dashboard/summary`, `sales-overview`, `recent-orders`, `top-products` | Dashboard |
-| `GET /users`, `/products`, `/categories`, `/customers`, `/orders` → `PagedResult<T>` | List pages |
+| `GET /categories` · `POST` · `PUT /{id}` · `PATCH /{id}/status` | Categories page and form; product category options |
+| `GET /products` · `POST` · `PUT /{id}` · `PATCH /{id}/status` · `PATCH /{id}/stock` `{ quantityChange }` | Products page, form, stock dialog; order product picker |
+| `GET /customers` · `GET /{id}` · `GET /{id}/orders` · `POST` · `PUT /{id}` · `PATCH /{id}/status` · `DELETE /{id}` | Customers list, details with order history; order customer picker |
+| `GET /orders` (status, from, to filters) · `GET /{id}` · `POST` · `PATCH /{id}/status` `{ status }` | Orders list, details and status workflow, new order |
+| `GET /users` (role, isActive filters) · `GET /roles` · `POST` · `PUT /{id}` · `PUT /{id}/roles` · `PATCH /{id}/status` · `POST /{id}/password-setup` | Users page, dialogs, invitation links |
+
+Lists send `page`, `pageSize`, `search`, `sortBy` (only the API's whitelisted keys) and
+`sortDirection`, and read `PagedResult<T>`. Every request body contains exactly the fields of the
+matching C# request DTO, and several tests assert the exact JSON.
 
 ## 4. Authentication flow
 
@@ -176,11 +189,12 @@ the SPA and the API from the same site (same host, or a reverse proxy) over HTTP
 | Route | Guard | Roles |
 |---|---|---|
 | `/login` | `GuestOnly` (signed-in users go to their intended page or `/dashboard`) | — |
+| `/setup-password` | public (invitation links) | — |
 | `/dashboard` | `RequireAuth` + `viewDashboard` | Admin, Manager, Staff |
 | `/users` | `manageUsers` | Admin |
 | `/products`, `/categories` | `manageProducts` | Admin, Manager |
-| `/customers` | `viewCustomers` | Admin, Manager, Staff |
-| `/orders` | `processOrders` | Admin, Manager, Staff |
+| `/customers`, `/customers/:id` | `viewCustomers` | Admin, Manager, Staff |
+| `/orders`, `/orders/new`, `/orders/:id` | `processOrders` | Admin, Manager, Staff |
 | `/profile` | signed in | all |
 | `*` | 404 page | — |
 
@@ -195,6 +209,14 @@ the SPA and the API from the same site (same host, or a reverse proxy) over HTTP
 
 `features/auth/permissions.ts` mirrors the backend policies, for UX only. **The API is the security
 boundary:** it enforces every policy independently, whatever the UI shows.
+
+**Inside pages**, `<Can permission="…">` and `usePermission()` hide actions the role can't use:
+- Staff see customers and their details, but not New, Edit, Deactivate or Delete (`manageCustomers`).
+- Staff can create orders and move them forward, but never see Cancel (`manageOrders`).
+- The order product picker uses `GET /products`, which Staff may read (`CanViewProducts`), even
+  though the Products page itself is for Admin and Manager.
+
+Breadcrumbs come from each route's `handle.title`.
 
 ## 7. Data fetching and errors
 
@@ -228,7 +250,70 @@ Each section loads independently, with skeletons, an error state with retry, and
 Currency uses `Intl.NumberFormat` (display currency from `VITE_CURRENCY`, default USD; amounts are not
 converted). Timestamps are shown in the viewer's time zone, and calendar dates in UTC.
 
-## 9. Design system and accessibility
+## 9. Management UI (Milestone 6)
+
+### Building blocks
+
+| Component | Purpose |
+|---|---|
+| `Dialog` | Portal modal: `role="dialog"`, `aria-modal`, labelled by its title, focus trap, Escape and backdrop close (both blocked while saving), focus returned to the trigger |
+| `ConfirmDialog` | Every destructive or state-changing action (deactivate, delete, status transitions). The app never uses `alert()` or `confirm()` |
+| `DataTable` | Takes a query result. It handles the skeleton, error with retry, empty state, sortable headers with `aria-sort`, a caption, columns hidden on mobile, and pagination |
+| `useListParams` | Page, search (debounced), sort and filters live in the URL query string, so lists are linkable and survive reloads. Changing a filter resets to page 1 |
+| `PageHeader`, `RowActions`, `DetailList`, `SearchPicker` | Page title, actions and back link; per-row keyboard menu; definition lists; a searchable picker for the order form |
+| `utils/form-errors.ts` | Maps ProblemDetails field errors and known error codes (for example `product.duplicate_sku`) onto react-hook-form fields. Anything else becomes a form-level alert |
+
+### TanStack Query conventions
+
+- Every feature `api.ts` exports a key factory, for example `productKeys.all / lists() / list(params)`,
+  plus `queryOptions` builders, so pages and invalidation use the same keys.
+- Lists use `placeholderData: keepPreviousData`, so paging doesn't flash a skeleton.
+- Mutations invalidate everything they can affect:
+  - A product change invalidates products, categories (product counts) and the dashboard.
+  - Placing or changing an order invalidates orders, products (stock), customers (order counts) and
+    the dashboard.
+  - Order mutations also write the returned order into the detail cache.
+- If an order status change fails, the order is refetched, so the page shows what the server holds.
+
+### Feature notes
+
+- **Products:**
+  - SKU and price are validated on the client: price must be ≥ 0, have at most two decimals and stay
+    within the database column's range.
+  - Stock can't be edited in the product form. It changes through **Adjust stock**, which sends a
+    relative `quantityChange` and previews the resulting stock.
+  - Low-stock and out-of-stock badges are shown in the list.
+- **Customers:**
+  - The details page shows contact data and paged order history.
+  - **Delete** is offered only when `orderCount` is 0, because the API rejects deletion otherwise.
+    Customers with orders are deactivated instead.
+- **Orders:**
+  - Status buttons come only from the server's `allowedTransitions`, and Cancel is hidden from Staff.
+    Every transition needs confirmation.
+  - Subtotal, tax and totals are displayed exactly as the API returns them; the frontend never
+    calculates them.
+  - The new-order form sends only `{ customerId, notes, items: [{ productId, quantity }] }`. It warns
+    when a quantity exceeds the stock it last saw, and the API makes the final decision.
+- **Users:**
+  - Creating a user sends no password. The API returns a one-time password-setup token, which the UI
+    turns into an invitation link (`/setup-password?email=…&token=…`) shown once, with copy and expiry.
+    **New invitation link** issues a fresh token.
+  - You can't deactivate yourself or remove your own Admin role, and the API's last-administrator
+    protection message is shown as returned.
+- **Invitation page:** `/setup-password` is public. Email and token are prefilled from the link (the
+  token field is hidden), the password policy matches the backend, and success leads to sign-in.
+
+### Backend gaps (documented, not worked around)
+
+| Missing in the API | UI consequence |
+|---|---|
+| Delete for categories, products, orders, users | Not offered; records are deactivated (orders cancelled) instead, by design |
+| Product images | No image upload or display |
+| Editing order lines after placement | Orders can't be edited; only their status changes |
+| Reports endpoints | Reports stays a disabled "Soon" navigation entry |
+| Sending invitation emails | The admin copies the link and shares it through a trusted channel |
+
+## 10. Design system and accessibility
 
 - **Tokens:** defined once in `src/index.css` (`@theme`): blue primary scale, navy sidebar colours,
   canvas, surface, line and ink neutrals, status colours, `radius-card` and `radius-control`,
@@ -248,17 +333,14 @@ converted). Timestamps are shown in the viewer's time zone, and calendar dates i
 - **Responsive:** tables scroll horizontally inside their card, and secondary columns hide below `md`.
   The browser check found no horizontal page overflow at 375 px or 768 px, or at desktop width.
 
-## 10. Not implemented in this milestone
+## 11. Not implemented
 
-- **Create, edit and status actions** for users, products, categories, customers and orders. The lists
-  are read-only for now; the forms and order workflows belong to Milestone 6, and the APIs already exist.
-- **Reports:** shown as a disabled "Soon" entry.
+- **Reports:** shown as a disabled "Soon" entry (no API yet).
 - **"Remember me":** not implemented. The session length is decided by the backend (an absolute 7-day
   refresh cookie), and a client-side toggle couldn't change it securely.
-- **Modal, ConfirmDialog and Textarea components:** not built yet, because nothing uses them; Milestone 6
-  will add them with the forms.
+- The backend gaps listed in section 9.
 
-## 11. Environment variables (`frontend/.env.example`)
+## 12. Environment variables (`frontend/.env.example`)
 
 | Variable | Default | Exposed to browser |
 |---|---|---|
@@ -269,7 +351,7 @@ converted). Timestamps are shown in the viewer's time zone, and calendar dates i
 `VITE_*` values are compiled into the public bundle, so never put secrets in them. `.env` files are
 git-ignored; only `.env.example` is committed.
 
-## 12. Development and testing
+## 13. Development and testing
 
 ```bash
 cd frontend
@@ -277,7 +359,7 @@ npm install
 npm run dev          # http://localhost:5173 (needs the API on https://localhost:7083)
 npm run lint         # ESLint, zero warnings allowed
 npm run type-check   # tsc -b (strict)
-npm test             # Vitest + Testing Library + MSW (39 tests)
+npm test             # Vitest + Testing Library + MSW (66 tests)
 npm run build        # type-check + production build to dist/
 npm run preview      # serve the production build on http://localhost:4173
 ```
@@ -300,3 +382,11 @@ If the dev proxy reports a certificate error, trust the ASP.NET Core development
 | Login form | Client validation, server error message, no duplicate submission, show/hide password, exact request body |
 | Change password | Server field-error mapping; local sign-out with notice and return path |
 | Dashboard | Skeleton → real figures, UTC range parameters, error state without fake numbers plus retry, empty states |
+| Products | Search, category filter, sort and paging sent to the API (filters survive paging); form validation (required fields, negative price, two decimals, SKU format, no inactive categories); exact create body; 409 duplicate SKU on the SKU field; stock adjustment body and insufficient-stock error; confirm before deactivating; Staff gets 403 |
+| Categories | Validation; duplicate name on the field; edit prefilled with exact PUT body; error state with retry after a network failure |
+| Customers | Email and phone validation; Staff see no management actions; details, order history and breadcrumbs; confirmed delete only without orders; not-found state |
+| Orders | Server totals shown verbatim; only `allowedTransitions` offered; Staff can't cancel; confirm then PATCH body; rejected transition shown; status and date filters; new-order validation and exact body; insufficient stock from the API keeps the form |
+| Users | Self-protection (no self-deactivate, own Admin role locked); create without password and the exact invitation link; last-admin 409 message; API 403 shown as an error state |
+| Invitation | Prefill from the link, password-policy validation, exact setup-password body, redirect to sign-in |
+
+Test-only response shapes live in `src/test/fixtures.ts`. The application itself contains no mock data.

@@ -1,4 +1,4 @@
-import { useId, useState, type InputHTMLAttributes, type ReactNode, type Ref, type SelectHTMLAttributes } from 'react'
+import { useId, useState, type InputHTMLAttributes, type ReactNode, type Ref, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
 import { cn } from '@/utils/cn'
 
@@ -102,17 +102,20 @@ export interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
   error?: string
   options: readonly { value: string; label: string }[]
   containerClassName?: string
+  hint?: string
+  ref?: Ref<HTMLSelectElement>
 }
 
-export function Select({ label, error, options, id, className, containerClassName, ...props }: SelectProps) {
+export function Select({ label, error, hint, options, id, className, containerClassName, ...props }: SelectProps) {
   const generatedId = useId()
   const selectId = id ?? generatedId
 
   return (
-    <FieldShell id={selectId} label={label} error={error} className={containerClassName}>
+    <FieldShell id={selectId} label={label} hint={hint} error={error} className={containerClassName}>
       <select
         id={selectId}
         aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${selectId}-error` : hint ? `${selectId}-hint` : undefined}
         className={cn(controlClass, 'h-10 pr-8', error ? 'border-danger-600' : 'border-line-strong', className)}
         {...props}
       >
@@ -122,6 +125,32 @@ export function Select({ label, error, options, id, className, containerClassNam
           </option>
         ))}
       </select>
+    </FieldShell>
+  )
+}
+
+export interface TextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
+  label?: string
+  hint?: string
+  error?: string
+  containerClassName?: string
+  ref?: Ref<HTMLTextAreaElement>
+}
+
+export function Textarea({ label, hint, error, id, className, containerClassName, rows = 3, ...props }: TextareaProps) {
+  const generatedId = useId()
+  const textareaId = id ?? generatedId
+
+  return (
+    <FieldShell id={textareaId} label={label} hint={hint} error={error} className={containerClassName}>
+      <textarea
+        id={textareaId}
+        rows={rows}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${textareaId}-error` : hint ? `${textareaId}-hint` : undefined}
+        className={cn(controlClass, 'py-2', error ? 'border-danger-600' : 'border-line-strong', className)}
+        {...props}
+      />
     </FieldShell>
   )
 }

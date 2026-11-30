@@ -15,7 +15,14 @@ beforeAll(async () => {
   await Promise.all([
     import('@/features/dashboard/pages/DashboardPage'),
     import('@/features/customers/pages/CustomersPage'),
+    import('@/features/customers/pages/CustomerDetailsPage'),
     import('@/features/users/pages/UsersPage'),
+    import('@/features/products/pages/ProductsPage'),
+    import('@/features/categories/pages/CategoriesPage'),
+    import('@/features/orders/pages/OrdersPage'),
+    import('@/features/orders/pages/OrderDetailsPage'),
+    import('@/features/orders/pages/NewOrderPage'),
+    import('@/features/auth/pages/SetupPasswordPage'),
   ])
 }, 60_000)
 

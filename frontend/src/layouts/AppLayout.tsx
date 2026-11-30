@@ -5,13 +5,10 @@ import { useToast } from '@/components/ui/toast-context'
 import { ErrorBoundary } from '@/components/shared/ErrorBoundary'
 import { useAuth } from '@/features/auth/hooks/auth-context'
 import { cn } from '@/utils/cn'
+import { Breadcrumbs } from './Breadcrumbs'
+import type { RouteHandle } from './route-handle'
 import { Sidebar } from './Sidebar'
 import { Topbar } from './Topbar'
-
-/** Route handle used for page titles. */
-export interface RouteHandle {
-  title?: string
-}
 
 const COLLAPSE_KEY = 'adminflow:sidebar-collapsed'
 
@@ -38,6 +35,10 @@ export function AppLayout() {
 
   useEffect(() => {
     document.title = `${title} · AdminFlow`
+    // Public pages (login, password setup) have no layout; don't leave a stale page title behind.
+    return () => {
+      document.title = 'AdminFlow'
+    }
   }, [title])
 
   // Close the drawer on navigation and on Escape.
@@ -96,6 +97,7 @@ export function AppLayout() {
       <div className={cn('flex min-h-dvh flex-col transition-[padding] duration-200', collapsed ? 'lg:pl-[72px]' : 'lg:pl-64')}>
         <Topbar title={title} onOpenMobileNav={() => setMobileOpen(true)} onLogout={() => void handleLogout()} />
         <main id="main" className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
+          <Breadcrumbs />
           <ErrorBoundary resetKey={location.pathname}>
             <Suspense fallback={<LoadingScreen />}>
               <Outlet />

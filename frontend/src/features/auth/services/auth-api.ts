@@ -1,5 +1,5 @@
 import { apiClient } from '@/services/api/api-client'
-import type { AuthResponse, AuthUser, ChangePasswordRequest, LoginRequest } from '../types/auth'
+import type { AuthResponse, AuthUser, ChangePasswordRequest, LoginRequest, SetupPasswordRequest } from '../types/auth'
 
 /**
  * The real AuthController contract (backend/src/AdminFlow.API/Controllers/AuthController.cs).
@@ -24,6 +24,15 @@ export const authApi = {
   /** POST /auth/logout → 204; revokes the refresh token and clears the cookie. */
   async logout(): Promise<void> {
     await apiClient.post('/auth/logout', null, { skipAuth: true, skipAuthRefresh: true })
+  },
+
+  /**
+   * POST /auth/setup-password → 204. Redeems an administrator invitation (single-use token) and
+   * sets the account's first password. Anonymous; the response is identical for unknown emails
+   * and invalid tokens.
+   */
+  async setupPassword(request: SetupPasswordRequest): Promise<void> {
+    await apiClient.post('/auth/setup-password', request, { skipAuth: true, skipAuthRefresh: true })
   },
 
   /** GET /auth/me → current user with fresh roles. */

@@ -4,7 +4,7 @@ A modern, full-stack business administration dashboard built with **ASP.NET Core
 
 AdminFlow is designed to provide businesses with a centralized platform to manage users, products, customers, orders, and business analytics through a clean, responsive interface.
 
-> **Project Status:** 🚧 In Development. Milestones 1–5 (foundation, database and Identity, authentication and authorization, business APIs and dashboard analytics, React frontend foundation) are complete.
+> **Project Status:** 🚧 In Development. Milestones 1–6 (foundation, database and Identity, authentication and authorization, business APIs and dashboard analytics, React frontend foundation, dashboard and management UI) are complete.
 
 ---
 
@@ -24,9 +24,9 @@ AdminFlow is designed to provide businesses with a centralized platform to manag
 | Orders: server-side pricing and tax, atomic stock reservation, status workflow, cancellation | ✅ Milestone 4 |
 | Dashboard: summary, sales overview, recent orders, top products | ✅ Milestone 4 |
 | Unit, SQLite relational, API integration and SQL Server concurrency tests (342) | ✅ Milestones 2–4 |
-| React frontend: sign-in, secure session handling, role-based layout, live dashboard, read-only lists, profile and password change | ✅ Milestone 5 |
-| Frontend tests (39), lint and strict type checking | ✅ Milestone 5 |
-| Management UI: create/edit forms, order workflow, user administration | ⏳ Milestone 6 |
+| React frontend: sign-in, secure session handling, role-based layout, live dashboard, profile and password change | ✅ Milestone 5 |
+| Management UI: categories, products and stock, customers with order history, orders (create, status workflow, cancellation), users with roles and invitation links | ✅ Milestone 6 |
+| Frontend tests (66), lint and strict type checking | ✅ Milestones 5–6 |
 
 ---
 
@@ -434,6 +434,9 @@ npm run dev
 
 Open http://localhost:5173 and sign in.
 
+New users are created without a password. The **Users** page shows a one-time invitation link
+(`/setup-password?…`). The admin shares it, and the new user chooses their own password there.
+
 | URL | Purpose |
 |---|---|
 | http://localhost:5173 | React app (Vite dev server) |
@@ -538,7 +541,7 @@ Planned: audit logging, refresh-token cleanup, security headers, dependency scan
 - [x] Milestone 3 – Authentication and authorization ([details](docs/authentication-and-authorization.md)).
 - [x] Milestone 4 – Business APIs and dashboard analytics ([API design](docs/business-api-design.md), [order workflow](docs/order-management-workflow.md)).
 - [x] Milestone 5 – React frontend foundation ([frontend architecture](docs/frontend-architecture.md)).
-- [ ] Milestone 6 – Dashboard and management UI.
+- [x] Milestone 6 – Dashboard and management UI ([frontend architecture, section 9](docs/frontend-architecture.md#9-management-ui-milestone-6)).
 - [ ] Milestone 7 – Testing and security.
 - [ ] Milestone 8 – Documentation and portfolio release.
 
