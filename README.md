@@ -4,7 +4,7 @@ A modern, full-stack business administration dashboard built with **ASP.NET Core
 
 AdminFlow is designed to provide businesses with a centralized platform to manage users, products, customers, orders, and business analytics through a clean, responsive interface.
 
-> **Project Status:** 🚧 In Development. Milestones 1–4 (foundation, database and Identity, authentication and authorization, business APIs and dashboard analytics) are complete.
+> **Project Status:** 🚧 In Development. Milestones 1–5 (foundation, database and Identity, authentication and authorization, business APIs and dashboard analytics, React frontend foundation) are complete.
 
 ---
 
@@ -24,7 +24,9 @@ AdminFlow is designed to provide businesses with a centralized platform to manag
 | Orders: server-side pricing and tax, atomic stock reservation, status workflow, cancellation | ✅ Milestone 4 |
 | Dashboard: summary, sales overview, recent orders, top products | ✅ Milestone 4 |
 | Unit, SQLite relational, API integration and SQL Server concurrency tests (342) | ✅ Milestones 2–4 |
-| React frontend | ⏳ Milestone 5+ |
+| React frontend: sign-in, secure session handling, role-based layout, live dashboard, read-only lists, profile and password change | ✅ Milestone 5 |
+| Frontend tests (39), lint and strict type checking | ✅ Milestone 5 |
+| Management UI: create/edit forms, order workflow, user administration | ⏳ Milestone 6 |
 
 ---
 
@@ -54,17 +56,16 @@ The project focuses on:
 - RESTful API
 
 ### Frontend
-- React
-- TypeScript
-- Vite
-- Tailwind CSS
-- React Router
-- Axios
-- TanStack Query
-- React Hook Form
-- Zod
-- Recharts
+- React 19 + TypeScript 6 (strict)
+- Vite 8
+- Tailwind CSS v4 (design tokens in `@theme`)
+- React Router 7
+- Axios (central client with auth/refresh interceptors)
+- TanStack Query 5
+- React Hook Form + Zod 4
+- Recharts 3
 - Lucide React
+- Vitest + Testing Library + MSW, ESLint (typescript-eslint strict)
 
 ### Development Tools
 - Visual Studio
@@ -423,7 +424,52 @@ Then sign in through Swagger: call `POST /api/v1/auth/login`, click **Authorize*
 
 ### 7. Frontend Setup
 
-Frontend setup instructions will be added when the React application is implemented.
+Requires Node.js 22.15 or newer (developed on Node 24) and the API running on `https://localhost:7083`.
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open http://localhost:5173 and sign in.
+
+| URL | Purpose |
+|---|---|
+| http://localhost:5173 | React app (Vite dev server) |
+| http://localhost:5173/api/v1/… | Proxied to `https://localhost:7083/api/v1/…` |
+| https://localhost:7083/swagger | API documentation |
+
+Quality checks:
+
+```bash
+npm run lint
+```
+
+```bash
+npm run type-check
+```
+
+```bash
+npm test
+```
+
+```bash
+npm run build
+```
+
+**Authentication flow:**
+- The access token is kept **in memory only**. The refresh token lives in the API's **HttpOnly,
+  SameSite=Strict cookie**, which JavaScript can't read.
+- On a 401 the client refreshes once (a single request shared by all callers and tabs) and retries the
+  request. On page load the session is restored from the cookie.
+- The browser calls `/api/v1` on its own origin and Vite proxies it to the API, because a Strict cookie
+  is not sent from `http://localhost:5173` to `https://localhost:7083` (a different scheme counts as
+  cross-site).
+- The proxy validates the API's TLS certificate. If it reports a certificate error, run
+  `dotnet dev-certs https --trust`.
+
+Details: [docs/frontend-architecture.md](docs/frontend-architecture.md).
 
 ---
 
@@ -491,7 +537,7 @@ Planned: audit logging, refresh-token cleanup, security headers, dependency scan
 - [x] Milestone 2 – Database design and Identity ([implementation notes](docs/milestone-2-implementation.md)).
 - [x] Milestone 3 – Authentication and authorization ([details](docs/authentication-and-authorization.md)).
 - [x] Milestone 4 – Business APIs and dashboard analytics ([API design](docs/business-api-design.md), [order workflow](docs/order-management-workflow.md)).
-- [ ] Milestone 5 – React frontend foundation.
+- [x] Milestone 5 – React frontend foundation ([frontend architecture](docs/frontend-architecture.md)).
 - [ ] Milestone 6 – Dashboard and management UI.
 - [ ] Milestone 7 – Testing and security.
 - [ ] Milestone 8 – Documentation and portfolio release.
@@ -500,7 +546,17 @@ Planned: audit logging, refresh-token cleanup, security headers, dependency scan
 
 ## Screenshots
 
-Screenshots and application previews will be added as the frontend development progresses.
+Screenshots will be added to [`screenshots/`](screenshots/) and shown here:
+
+| Screen | File |
+|---|---|
+| Sign-in page | `screenshots/login.png` (to be added) |
+| Admin dashboard (desktop) | `screenshots/dashboard.png` (to be added) |
+| Orders list | `screenshots/orders.png` (to be added) |
+| Mobile navigation | `screenshots/mobile-navigation.png` (to be added) |
+
+The UI was verified in a browser at mobile (375 px), tablet (768 px) and desktop widths. Capture
+screenshots against your own fictional demo data.
 
 ---
 
