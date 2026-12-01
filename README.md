@@ -4,7 +4,7 @@ A modern, full-stack business administration dashboard built with **ASP.NET Core
 
 AdminFlow is designed to provide businesses with a centralized platform to manage users, products, customers, orders, and business analytics through a clean, responsive interface.
 
-> **Project Status:** 🚧 In Development. Milestones 1–6 (foundation, database and Identity, authentication and authorization, business APIs and dashboard analytics, React frontend foundation, dashboard and management UI) are complete.
+> **Project Status:** 🚧 In Development. Milestones 1–7 (foundation, database and Identity, authentication and authorization, business APIs and dashboard analytics, React frontend foundation, dashboard and management UI, testing and security validation) are complete.
 
 ---
 
@@ -23,10 +23,12 @@ AdminFlow is designed to provide businesses with a centralized platform to manag
 | Categories, products and stock, customers | ✅ Milestone 4 |
 | Orders: server-side pricing and tax, atomic stock reservation, status workflow, cancellation | ✅ Milestone 4 |
 | Dashboard: summary, sales overview, recent orders, top products | ✅ Milestone 4 |
-| Unit, SQLite relational, API integration and SQL Server concurrency tests (342) | ✅ Milestones 2–4 |
+| Backend tests (589): domain, application, infrastructure, API integration, security, and real SQL Server business-flow and concurrency tests; 93.4% line coverage | ✅ Milestones 2–7 |
 | React frontend: sign-in, secure session handling, role-based layout, live dashboard, profile and password change | ✅ Milestone 5 |
 | Management UI: categories, products and stock, customers with order history, orders (create, status workflow, cancellation), users with roles and invitation links | ✅ Milestone 6 |
-| Frontend tests (66), lint and strict type checking | ✅ Milestones 5–6 |
+| Frontend tests (88, 86% line coverage), lint and strict type checking | ✅ Milestones 5–7 |
+| Playwright end-to-end suite (12 tests across 6 workflows) on an isolated API and database | ✅ Milestone 7 |
+| Security review: input hardening, privilege escalation, error leakage, log secrecy, dependency audit | ✅ Milestone 7 |
 
 ---
 
@@ -323,12 +325,14 @@ Backend development URLs:
 Run the tests:
 
 ```bash
-dotnet test AdminFlow.sln
+dotnet test AdminFlow.sln --configuration Release
 ```
 
-The SQL Server concurrency and dashboard tests create a throwaway `AdminFlowDb_Tests_*` database from
-the migrations and drop it afterwards. They try `ADMINFLOW_TEST_SQLSERVER`, then `.\SQLEXPRESS`, then `.`,
-and are reported as **skipped** if no SQL Server is reachable.
+The SQL Server tests create a throwaway `AdminFlowDb_Tests_*` database per test class from the
+migrations and drop it afterwards; `AdminFlowDb` is never touched. They use
+`ADMINFLOW_TEST_CONNECTION_STRING` (its database name is ignored), then `ADMINFLOW_TEST_SQLSERVER`,
+then `.\SQLEXPRESS`, then `.`, and are reported as **skipped** if no SQL Server is reachable.
+Coverage, E2E and the full test guide: [docs/testing-and-quality-assurance.md](docs/testing-and-quality-assurance.md).
 
 ### 3. Database Configuration
 
@@ -461,6 +465,17 @@ npm test
 npm run build
 ```
 
+Coverage and end-to-end tests (the E2E suite starts its own API on port 7183 against a dedicated
+`AdminFlowDb_E2E` database and uses the installed Microsoft Edge):
+
+```bash
+npm run test:coverage
+```
+
+```bash
+npm run test:e2e
+```
+
 **Authentication flow:**
 - The access token is kept **in memory only**. The refresh token lives in the API's **HttpOnly,
   SameSite=Strict cookie**, which JavaScript can't read.
@@ -529,7 +544,12 @@ Implemented:
 - Public registration that can never grant elevated roles.
 - Secrets in user secrets or environment variables only.
 
-Planned: audit logging, refresh-token cleanup, security headers, dependency scanning in CI (Milestone 7).
+Validated in Milestone 7 (details and findings in [docs/testing-and-quality-assurance.md](docs/testing-and-quality-assurance.md)):
+JWT and refresh-token attacks, CSRF/CORS, role escalation, injection and malformed input, error
+leakage in Production, secrets in logs, and a NuGet/npm vulnerability audit (no known vulnerabilities).
+
+Not yet implemented: audit logging, refresh-token cleanup, security response headers, dependency
+scanning in CI.
 
 ---
 
@@ -542,7 +562,7 @@ Planned: audit logging, refresh-token cleanup, security headers, dependency scan
 - [x] Milestone 4 – Business APIs and dashboard analytics ([API design](docs/business-api-design.md), [order workflow](docs/order-management-workflow.md)).
 - [x] Milestone 5 – React frontend foundation ([frontend architecture](docs/frontend-architecture.md)).
 - [x] Milestone 6 – Dashboard and management UI ([frontend architecture, section 9](docs/frontend-architecture.md#9-management-ui-milestone-6)).
-- [ ] Milestone 7 – Testing and security.
+- [x] Milestone 7 – Testing and security ([testing and QA](docs/testing-and-quality-assurance.md)).
 - [ ] Milestone 8 – Documentation and portfolio release.
 
 ---

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Code coverage settings for dotnet test, using the Microsoft Code Coverage collector that ships
+  with Microsoft.NET.Test.Sdk (Cobertura output). Coverlet is not used here: it cannot instrument
+  AdminFlow.Infrastructure because that assembly references the ASP.NET Core shared framework.
+  The exact commands are in docs/testing-and-quality-assurance.md, section "Coverage".
+-->
+<RunSettings>
+  <DataCollectionRunSettings>
+    <DataCollectors>
+      <DataCollector friendlyName="Code Coverage">
+        <Configuration>
+          <Format>cobertura</Format>
+          <CodeCoverage>
+            <!-- Only the application assemblies; the test projects themselves are not measured. -->
+            <ModulePaths>
+              <Include>
+                <ModulePath>.*[\\/]AdminFlow\.(Domain|Application|Infrastructure|API)\.dll$</ModulePath>
+              </Include>
+              <Exclude>
+                <ModulePath>.*Tests\.dll$</ModulePath>
+              </Exclude>
+            </ModulePaths>
+            <!-- Generated EF Core migrations and model snapshot are not hand-written logic. -->
+            <Sources>
+              <Exclude>
+                <Source>.*[\\/]Persistence[\\/]Migrations[\\/].*</Source>
+              </Exclude>
+            </Sources>
+            <Attributes>
+              <Exclude>
+                <Attribute>^System\.CodeDom\.Compiler\.GeneratedCodeAttribute$</Attribute>
+                <Attribute>^System\.Diagnostics\.CodeAnalysis\.ExcludeFromCodeCoverageAttribute$</Attribute>
+              </Exclude>
+            </Attributes>
+          </CodeCoverage>
+        </Configuration>
+      </DataCollector>
+    </DataCollectors>
+  </DataCollectionRunSettings>
+</RunSettings>

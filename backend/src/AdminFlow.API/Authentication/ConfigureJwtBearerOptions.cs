@@ -71,7 +71,21 @@ internal sealed class ConfigureJwtBearerOptions(IOptions<JwtOptions> jwtOptions)
         var validator = context.HttpContext.RequestServices.GetRequiredService<IUserSessionValidator>();
         var stampHash = principal!.FindFirstValue(AdminFlowClaimTypes.SecurityStamp);
 
-        if (!await validator.IsValidAsync(userId, stampHash, context.HttpContext.RequestAborted))
+        bool valid;
+        try
+        {
+            valid = await validator.IsValidAsync(userId, stampHash, context.HttpContext.RequestAborted);
+        }
+        catch (Exception) when (context.HttpContext.RequestAborted.IsCancellationRequested)
+        {
+            // Only when the client went away mid-check (the database provider may report that as a
+            // TaskCanceledException or as its own SqlException): fail closed, without logging an error
+            // for a request nobody awaits. Any other exception still propagates.
+            context.Fail("The request was aborted.");
+            return;
+        }
+
+        if (!valid)
         {
             context.Fail("The user session is no longer valid.");
         }

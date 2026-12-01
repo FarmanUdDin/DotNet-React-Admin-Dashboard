@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using AdminFlow.Application.Common.Pagination;
 using AdminFlow.Application.Common.Results;
+using AdminFlow.Application.Common.Validation;
 using AdminFlow.Application.Features.Orders;
 using AdminFlow.Domain.Entities;
 using AdminFlow.Domain.Enums;
@@ -241,6 +242,13 @@ internal sealed partial class OrderService(
             }
 
             order.ApplyTaxRate(orderSettings.Value.TaxRate);
+
+            // decimal(18,2) holds at most 9,999,999,999,999,999.99; SQL Server would fail the insert
+            // with an arithmetic overflow (a 500). Returning here also rolls back the stock reservation.
+            if (order.TotalAmount > MoneyAttribute.MaxValue)
+            {
+                return OrderErrors.TotalOutOfRange;
+            }
 
             dbContext.Orders.Add(order);
             await dbContext.SaveChangesAsync(ct);

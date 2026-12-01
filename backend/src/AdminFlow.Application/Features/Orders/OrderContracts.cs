@@ -150,6 +150,12 @@ public static class OrderErrors
             : $"An order cannot change from {from} to {to}. Allowed: {string.Join(", ", allowed)}.",
         ErrorType.Conflict);
 
+    /// <summary>The order total would not fit the <c>decimal(18,2)</c> money columns.</summary>
+    public static readonly Error TotalOutOfRange = Error.Validation(
+        "order.total_out_of_range",
+        "The order total is too large. Reduce the quantities or split the order.",
+        new Dictionary<string, string[]> { ["Items"] = ["The order total is too large. Reduce the quantities or split the order."] });
+
     public static readonly Error ConcurrentStatusChange = new(
         "order.concurrent_status_change",
         "The order status was changed by another request. Reload the order and try again.",

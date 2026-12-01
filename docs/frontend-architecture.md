@@ -359,7 +359,9 @@ npm install
 npm run dev          # http://localhost:5173 (needs the API on https://localhost:7083)
 npm run lint         # ESLint, zero warnings allowed
 npm run type-check   # tsc -b (strict)
-npm test             # Vitest + Testing Library + MSW (66 tests)
+npm test             # Vitest + Testing Library + MSW (88 tests)
+npm run test:coverage  # the same, with a coverage report in coverage/
+npm run test:e2e     # Playwright against an isolated API and database (see docs/testing-and-quality-assurance.md)
 npm run build        # type-check + production build to dist/
 npm run preview      # serve the production build on http://localhost:4173
 ```
@@ -388,5 +390,6 @@ If the dev proxy reports a certificate error, trust the ASP.NET Core development
 | Orders | Server totals shown verbatim; only `allowedTransitions` offered; Staff can't cancel; confirm then PATCH body; rejected transition shown; status and date filters; new-order validation and exact body; insufficient stock from the API keeps the form |
 | Users | Self-protection (no self-deactivate, own Admin role locked); create without password and the exact invitation link; last-admin 409 message; API 403 shown as an error state |
 | Invitation | Prefill from the link, password-policy validation, exact setup-password body, redirect to sign-in |
+| Shared components | DataTable (loading, error and retry, empty, sort state, row actions, stale page), Pagination, Dialog (focus trap, Escape, focus return, busy), ConfirmDialog, OrderStatusBadge, EmptyState/ErrorState, toasts (live-region roles, dismiss, auto-dismiss) |
 
 Test-only response shapes live in `src/test/fixtures.ts`. The application itself contains no mock data.

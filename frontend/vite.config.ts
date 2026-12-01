@@ -19,6 +19,8 @@ export default defineConfig(({ mode }) => {
       host: 'localhost',
       port: 5173,
       strictPort: true,
+      // Test runs write thousands of report files; the dev server has no reason to watch them.
+      watch: { ignored: ['**/coverage/**', '**/test-results/**', '**/playwright-report/**', '**/blob-report/**'] },
       // The browser talks to http://localhost:5173/api/... (same origin); Vite forwards to the API.
       // Same origin is required: the refresh cookie is SameSite=Strict, and http://localhost:5173 →
       // https://localhost:7083 would be cross-site (different scheme). See docs/frontend-architecture.md.
@@ -58,6 +60,15 @@ export default defineConfig(({ mode }) => {
       setupFiles: ['./src/test/setup.ts'],
       css: false,
       restoreMocks: true,
+      // Playwright specs live in e2e/ and run in a real browser, not in Vitest.
+      exclude: ['**/node_modules/**', '**/dist/**', 'e2e/**'],
+      coverage: {
+        provider: 'v8',
+        reporter: ['text-summary', 'text', 'html', 'json-summary'],
+        reportsDirectory: './coverage',
+        include: ['src/**/*.{ts,tsx}'],
+        exclude: ['src/test/**', 'src/**/*.test.{ts,tsx}', 'src/main.tsx', 'src/vite-env.d.ts', 'src/**/*.d.ts'],
+      },
     },
   }
 })

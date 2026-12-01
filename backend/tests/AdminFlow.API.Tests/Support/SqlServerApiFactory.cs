@@ -11,7 +11,7 @@ namespace AdminFlow.API.Tests.Support;
 /// </summary>
 public class SqlServerApiFactory : AdminFlowApiFactory
 {
-    private readonly string _databaseName = $"AdminFlowDb_Tests_{Guid.NewGuid():N}"[..30];
+    private readonly string _databaseName = $"{SqlServerTestEnvironment.TestDatabasePrefix}{Guid.NewGuid():N}"[..30];
 
     protected override bool UseSqlite => false;
 
@@ -23,7 +23,9 @@ public class SqlServerApiFactory : AdminFlowApiFactory
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing && SqlServerTestEnvironment.Server is not null)
+        // Only the database this factory created (test prefix + random suffix) is ever dropped.
+        if (disposing && SqlServerTestEnvironment.Server is not null
+            && _databaseName.StartsWith(SqlServerTestEnvironment.TestDatabasePrefix, StringComparison.Ordinal))
         {
             try
             {
@@ -46,21 +48,33 @@ public class SqlServerApiFactory : AdminFlowApiFactory
     }
 }
 
-/// <summary>Finds a reachable SQL Server once per test run.</summary>
+/// <summary>
+/// Finds a reachable SQL Server once per test run.
+/// <list type="bullet">
+///   <item><c>ADMINFLOW_TEST_CONNECTION_STRING</c>: a full connection string (server, authentication,
+///   encryption). Its database name is <b>ignored</b>: every factory always creates and drops its own
+///   <c>AdminFlowDb_Tests_&lt;random&gt;</c> database, so tests can never touch an existing database.</item>
+///   <item><c>ADMINFLOW_TEST_SQLSERVER</c>: a server name only, with Windows authentication.</item>
+///   <item>Otherwise <c>.\SQLEXPRESS</c>, then the default instance <c>.</c>.</item>
+/// </list>
+/// </summary>
 public static class SqlServerTestEnvironment
 {
-    /// <summary>Override with the ADMINFLOW_TEST_SQLSERVER environment variable (server name only).</summary>
-    private static readonly Lazy<string?> Probe = new(() =>
-    {
-        string?[] candidates = [Environment.GetEnvironmentVariable("ADMINFLOW_TEST_SQLSERVER"), @".\SQLEXPRESS", "."];
+    public const string ConnectionStringVariable = "ADMINFLOW_TEST_CONNECTION_STRING";
+    public const string ServerVariable = "ADMINFLOW_TEST_SQLSERVER";
 
-        foreach (var server in candidates.Where(s => !string.IsNullOrWhiteSpace(s)))
+    /// <summary>Prefix of every database the tests create; only such databases are ever dropped.</summary>
+    public const string TestDatabasePrefix = "AdminFlowDb_Tests_";
+
+    private static readonly Lazy<SqlConnectionStringBuilder?> Probe = new(() =>
+    {
+        foreach (var candidate in Candidates())
         {
             try
             {
-                using var connection = new SqlConnection(Build(server!, "master", connectTimeout: 3));
+                using var connection = new SqlConnection(WithDatabase(candidate, "master", connectTimeout: 3));
                 connection.Open();
-                return server;
+                return candidate;
             }
             catch (SqlException)
             {
@@ -71,22 +85,47 @@ public static class SqlServerTestEnvironment
         return null;
     });
 
-    public static string? Server => Probe.Value;
+    public static string? Server => Probe.Value?.DataSource;
 
     public const string SkipReason =
-        "No SQL Server instance is reachable (tried ADMINFLOW_TEST_SQLSERVER, .\\SQLEXPRESS and '.'). " +
-        "SQL Server integration tests were skipped, not passed.";
+        "No SQL Server instance is reachable (tried ADMINFLOW_TEST_CONNECTION_STRING, ADMINFLOW_TEST_SQLSERVER, " +
+        ".\\SQLEXPRESS and '.'). SQL Server integration tests were skipped, not passed.";
 
-    public static string? ConnectionStringFor(string database) =>
-        Server is null ? null : Build(Server, database, connectTimeout: 15);
-
-    private static string Build(string server, string database, int connectTimeout) =>
-        new SqlConnectionStringBuilder
+    /// <summary>A connection string for <paramref name="database"/>: <c>master</c> or a test-owned database.</summary>
+    public static string? ConnectionStringFor(string database)
+    {
+        if (database != "master" && !database.StartsWith(TestDatabasePrefix, StringComparison.Ordinal))
         {
-            DataSource = server,
+            throw new InvalidOperationException($"Refusing to connect tests to '{database}': not a test-owned database.");
+        }
+
+        return Probe.Value is null ? null : WithDatabase(Probe.Value, database, connectTimeout: 15);
+    }
+
+    private static IEnumerable<SqlConnectionStringBuilder> Candidates()
+    {
+        var full = Environment.GetEnvironmentVariable(ConnectionStringVariable);
+        if (!string.IsNullOrWhiteSpace(full))
+        {
+            yield return new SqlConnectionStringBuilder(full);
+        }
+
+        string?[] servers = [Environment.GetEnvironmentVariable(ServerVariable), @".\SQLEXPRESS", "."];
+        foreach (var server in servers.Where(s => !string.IsNullOrWhiteSpace(s)))
+        {
+            yield return new SqlConnectionStringBuilder
+            {
+                DataSource = server,
+                IntegratedSecurity = true,
+                TrustServerCertificate = true
+            };
+        }
+    }
+
+    private static string WithDatabase(SqlConnectionStringBuilder template, string database, int connectTimeout) =>
+        new SqlConnectionStringBuilder(template.ConnectionString)
+        {
             InitialCatalog = database,
-            IntegratedSecurity = true,
-            TrustServerCertificate = true,
             MultipleActiveResultSets = true,
             ConnectTimeout = connectTimeout
         }.ConnectionString;

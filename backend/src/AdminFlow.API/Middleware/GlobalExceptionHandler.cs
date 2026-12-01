@@ -14,11 +14,26 @@ internal sealed class GlobalExceptionHandler(
     IProblemDetailsService problemDetailsService,
     ILogger<GlobalExceptionHandler> logger) : IExceptionHandler
 {
+    /// <summary>Non-standard "client closed request" status (nginx convention), as ASP.NET Core uses.</summary>
+    internal const int ClientClosedRequest = 499;
+
     public async ValueTask<bool> TryHandleAsync(
         HttpContext httpContext,
         Exception exception,
         CancellationToken cancellationToken)
     {
+        // The client disconnected (navigation, closed tab, cancelled fetch). Database providers report
+        // this as their own exception type (SqlException "Operation cancelled by user"), which the
+        // framework's OperationCanceledException check does not recognise. Nobody is waiting for a
+        // response, so this is not a server error and must not be logged as one.
+        if (httpContext.RequestAborted.IsCancellationRequested)
+        {
+            logger.LogInformation("Request {Method} {Path} was cancelled by the client.",
+                httpContext.Request.Method, httpContext.Request.Path);
+            httpContext.Response.StatusCode = ClientClosedRequest;
+            return true;
+        }
+
         var problem = exception switch
         {
             // Domain messages describe the violated business rule and contain no internals.
