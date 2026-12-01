@@ -333,6 +333,9 @@ No dependency was upgraded automatically.
   absorbs this.
   - Before the warm-up existed, two runs each had one test time out on a slow first request. Those
     were timeouts, not wrong results.
+  - One run was invalidated because the machine went to sleep mid-run. Another never started tests
+    because the Release build exceeded the old 4-minute server start limit, which is now 7 minutes.
+  - The final run passed 12/12 in 4.1 minutes, with no error-level entries in the API log.
 - **xunit v2.** The test projects use xunit 2.9.3, which is marked legacy; migrating to xunit v3 is a
   separate change.
 - **Formatting.** `dotnet format --verify-no-changes` reports end-of-line differences on every file,

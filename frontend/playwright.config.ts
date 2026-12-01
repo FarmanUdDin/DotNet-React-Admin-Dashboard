@@ -34,7 +34,8 @@ export default defineConfig({
       url: `${apiUrl}/health`,
       ignoreHTTPSErrors: true,
       reuseExistingServer: false,
-      timeout: 240_000,
+      // Release build + database drop/migrate/seed + start; a cold build can take minutes.
+      timeout: 420_000,
       stdout: 'pipe',
       stderr: 'pipe',
       env: {
